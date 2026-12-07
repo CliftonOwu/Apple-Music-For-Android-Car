@@ -39,9 +39,31 @@ internal class ArtworkBorderHost {
     var outline by mutableStateOf<Shape?>(null)
         private set
 
-    fun surfacePlaced(coordinates: LayoutCoordinates) { surface = coordinates; update() }
+    /**
+     * True only while this surface draws the keyboard focus ring.
+     *
+     * Every card publishes its artwork bounds from `onGloballyPositioned`, which fires on
+     * every scroll frame because the card moves in window coordinates. Rebuilding [outline]
+     * there wrote state that the card reads, so a scrolling row recomposed every visible card
+     * once per frame — the visible stutter. Off-focus cards do not need the geometry at all,
+     * so they now only keep the latest coordinates and skip the maths (and the state write).
+     */
+    private var tracking = false
+
+    fun setTracking(on: Boolean) {
+        if (tracking == on) return
+        tracking = on
+        if (on) update() else outline = null
+    }
+
+    fun surfacePlaced(coordinates: LayoutCoordinates) {
+        surface = coordinates
+        if (tracking) update()
+    }
+
     fun artworkPlaced(shape: Shape, coordinates: LayoutCoordinates) {
-        artwork = coordinates; artworkShape = shape; update()
+        artwork = coordinates; artworkShape = shape
+        if (tracking) update()
     }
     private fun update() {
         val parent = surface?.takeIf { it.isAttached } ?: return

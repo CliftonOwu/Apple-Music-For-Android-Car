@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -92,6 +93,9 @@ fun TouchSurface(
     val focused by source.collectIsFocusedAsState()
     val showArtworkFocus = focused && androidx.compose.ui.platform.LocalInputModeManager.current.inputMode == androidx.compose.ui.input.InputMode.Keyboard
     val artworkHost = remember { ArtworkBorderHost() }
+    // The ring is the only consumer of the artwork geometry; tell the host when to track it so
+    // unfocused cards stay silent while a row scrolls (see ArtworkBorderHost.setTracking).
+    SideEffect { artworkHost.setTracking(showArtworkFocus) }
     val artworkBorder = artworkHost.border(showArtworkFocus)
     val (returnModifier, rememberOrigin) = com.applemusicktv.ui.navigation.rememberReturnTarget(interactive)
     androidx.tv.material3.Surface(
@@ -149,6 +153,9 @@ fun TouchCard(
     val focused by source.collectIsFocusedAsState()
     val showArtworkFocus = focused && androidx.compose.ui.platform.LocalInputModeManager.current.inputMode == androidx.compose.ui.input.InputMode.Keyboard
     val artworkHost = remember { ArtworkBorderHost() }
+    // The ring is the only consumer of the artwork geometry; tell the host when to track it so
+    // unfocused cards stay silent while a row scrolls (see ArtworkBorderHost.setTracking).
+    SideEffect { artworkHost.setTracking(showArtworkFocus) }
     val artworkBorder = artworkHost.border(showArtworkFocus)
     val (returnModifier, rememberOrigin) = com.applemusicktv.ui.navigation.rememberReturnTarget(interactive)
     androidx.tv.material3.Card(

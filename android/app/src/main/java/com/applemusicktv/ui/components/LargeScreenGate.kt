@@ -19,7 +19,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.applemusicktv.R
 
-internal fun supportsAppWindow(widthDp: Float, heightDp: Float): Boolean = widthDp >= 540f && heightDp >= 480f
+/**
+ * Every real window is accepted.
+ *
+ * The old floor (540 × 480 dp) turned phones — and, more importantly for this build, car
+ * head units and mirroring targets — into a "large screen only" screen even though the
+ * layout is fully responsive. 1024 × 600 at xhdpi is 512 × 300 dp: a perfectly usable
+ * window that the threshold rejected. Only a degenerate (zero) window is refused, because
+ * there is nothing to lay out in it.
+ */
+internal fun supportsAppWindow(widthDp: Float, heightDp: Float): Boolean = widthDp > 0f && heightDp > 0f
 
 @Composable
 internal fun LargeScreenGate(onAccessChanged: (Boolean) -> Unit = {}, content: @Composable () -> Unit) {

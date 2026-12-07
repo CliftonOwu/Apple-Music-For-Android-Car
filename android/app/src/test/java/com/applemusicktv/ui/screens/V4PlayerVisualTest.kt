@@ -21,7 +21,7 @@ import androidx.media3.common.Player
 import com.applemusicktv.data.model.Song
 import com.applemusicktv.ui.components.LocalUiMotion
 import com.applemusicktv.ui.components.UiMotion
-import com.applemusicktv.ui.components.LargeScreenGate
+import com.applemusicktv.ui.components.UnsupportedScreen
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -100,10 +100,10 @@ class V4PlayerVisualTest {
         image("icon-selection-red")
         white.performClick();white.assertIsSelected();red.assertIsNotSelected();image("icon-selection-white")
     }
-    @Test fun gateHasOnlyIconBrandAndShortInstruction() {
-        compose.setContent {Box(Modifier.requiredSize(360.dp,800.dp)) {LargeScreenGate {Text("Main")}}}
-        compose.onNodeWithText("Main").assertDoesNotExist()
-        val icon=compose.onNodeWithContentDescription("Apple Music TV").fetchSemanticsNode().boundsInRoot
+    /** The size gate is gone, so the placeholder screen is rendered directly for its layout check. */
+    @Test fun unsupportedScreenHasOnlyIconBrandAndShortInstruction() {
+        compose.setContent {Box(Modifier.requiredSize(360.dp,800.dp)) {UnsupportedScreen()}}
+        val icon=compose.onNodeWithContentDescription("Apple Music Car").fetchSemanticsNode().boundsInRoot
         val brand=compose.onNodeWithText("Apple Music").fetchSemanticsNode().boundsInRoot
         val instruction=compose.onNodeWithText("请在大屏设备上使用").fetchSemanticsNode().boundsInRoot
         assertTrue(icon.bottom<brand.top);assertTrue(brand.bottom<instruction.top)
