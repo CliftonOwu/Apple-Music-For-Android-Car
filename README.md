@@ -5,11 +5,9 @@
 **将喜欢的旋律带入客厅。**  
 **Bring your favourite music to the big screen.**
 
-[中文](#中文) · [English](#english) · [官网 / Website](https://applemusictv.pages.dev/) · [上游项目 / Upstream](https://github.com/JObersi10/apple-music-tv)
+[上游项目 / Upstream]( https://github.com/lavande16/Apple-Music-For-Android-TV)
 
 ![Apple Music TV 在客厅大屏上的聆听体验 / Apple Music TV on a living-room screen](images/project/cover.avif)
-
-## 中文
 
 **好音乐，无边界。** 无需 Apple TV，让喜欢的旋律在家里的 Android 大屏上响起。
 
