@@ -35,7 +35,7 @@ internal fun UnsupportedScreen() {
     Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Image(painterResource(R.mipmap.ic_launcher), "Apple Music TV", Modifier.size(88.dp))
+            Image(painterResource(R.mipmap.ic_launcher), "Apple Music Car", Modifier.size(88.dp))
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Apple Music", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D1D1F), textAlign = TextAlign.Center)
                 Text(tr(R.string.msg_291), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color(0xFF6E6E73), textAlign = TextAlign.Center)

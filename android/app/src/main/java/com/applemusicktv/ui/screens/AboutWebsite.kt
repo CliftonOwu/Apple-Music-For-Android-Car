@@ -6,7 +6,14 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 
-internal const val OFFICIAL_WEBSITE_URL = "https://applemusictv.pages.dev"
+/**
+ * Where the "official website" row points. This fork publishes from its own GitHub repo,
+ * so the link follows the fork while the in-app updater keeps using the upstream
+ * `update.json` endpoint (it requires a matching packageName plus `/downloads/` URLs that
+ * a plain repository page cannot satisfy).
+ */
+internal const val OFFICIAL_WEBSITE_URL = "https://github.com/CliftonOwu/Apple-Music-For-Android-TV"
+internal const val OFFICIAL_WEBSITE_LABEL = "github.com/CliftonOwu/Apple-Music-For-Android-TV"
 
 internal fun updateFailureMessage(english: Boolean): String = if (english)
     "Check your connection and try again. Some TV brands restrict app self-updates. Please visit the official website to manually download and install the update."
@@ -21,8 +28,8 @@ internal fun openOfficialWebsite(context: Context, english: Boolean) {
     try {
         context.startActivity(officialWebsiteIntent())
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, if (english) "No browser available. Visit applemusictv.pages.dev on another device." else "未找到浏览器，请在其他设备访问 applemusictv.pages.dev。", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, if (english) "No browser available. Visit $OFFICIAL_WEBSITE_LABEL on another device." else "未找到浏览器，请在其他设备访问 $OFFICIAL_WEBSITE_LABEL。", Toast.LENGTH_LONG).show()
     } catch (_: SecurityException) {
-        Toast.makeText(context, if (english) "Unable to open the browser. Visit applemusictv.pages.dev on another device." else "无法打开浏览器，请在其他设备访问 applemusictv.pages.dev。", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, if (english) "Unable to open the browser. Visit $OFFICIAL_WEBSITE_LABEL on another device." else "无法打开浏览器，请在其他设备访问 $OFFICIAL_WEBSITE_LABEL。", Toast.LENGTH_LONG).show()
     }
 }

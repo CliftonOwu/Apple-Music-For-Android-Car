@@ -30,6 +30,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.BorderStroke
@@ -418,7 +419,7 @@ fun NowPlayingScreen(
                     showEmptyLyrics = emptyLyricsNoticeVisible(state,state),
                     stationLaunch = if (albumWall) null else state.stationLaunch,
                     lyricsHidden = lyricsHidden || albumWall,
-                    onArtworkClick = { if (albumWall) closeAlbumWall() else openAlbumWall() },
+                    onArtworkClick = { if (albumWall) closeAlbumWall() else navVm.wakePlayerControls() },
                     coverFocusRequester = fullCoverFocus,
                     suppressPlayFocus = transferCoverFocus || wallSelection || returnToWallCover,
                     footerVisible = !wallSelection,
@@ -462,7 +463,9 @@ fun NowPlayingScreen(
                             Modifier.size(coverSize)
                                 .onGloballyPositioned { if (!albumWall && !coverMoving) coverOrigin = it.boundsInRoot().translate(-playerOrigin) }
                                 .graphicsLayer { alpha = if (coverMoving) 0f else 1f }
-                                .albumCoverFocus(splitCoverFocus, if (state.artworkRounded) 10.dp else 0.dp) { openAlbumWall() }
+                                .albumCoverFocus(splitCoverFocus, if (state.artworkRounded) 10.dp else 0.dp,
+                                    onClick = { navVm.wakePlayerControls() },
+                                    onLongClick = { openAlbumWall() })
                                 .clip(RoundedCornerShape(if (state.artworkRounded) 10.dp else 0.dp))
                                 .background(Color(0xFF181818)),
                         ) {
@@ -1005,13 +1008,22 @@ internal fun PlayerProgressBar(
 }
 
 /** Keep the song information readable while its focus backing follows control visibility. */
-@OptIn(ExperimentalTvMaterial3Api::class)
-/** Cover focus has no overlay; the outline stays outside the image with a 1dp gap. */
+@OptIn(ExperimentalTvMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
+/**
+ * Cover focus has no overlay; the outline stays outside the image with a 1dp gap.
+ *
+ * A plain tap only reveals the player chrome (which also brings the header back); the album
+ * wall moved to a long press so the common gesture is not a navigation surprise.
+ */
 @Composable
-private fun Modifier.albumCoverFocus(requester: FocusRequester, radius: Dp, onClick: () -> Unit): Modifier {
+private fun Modifier.albumCoverFocus(
+    requester: FocusRequester,
+    radius: Dp,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+): Modifier {
     var focused by remember { mutableStateOf(false) }
     val inputMode = androidx.compose.ui.platform.LocalInputModeManager.current
-    val source = remember { MutableInteractionSource() }
     return this.focusRequester(requester).onFocusChanged { focused = it.isFocused }
         .drawWithContent {
             drawContent()
@@ -1023,7 +1035,7 @@ private fun Modifier.albumCoverFocus(requester: FocusRequester, radius: Dp, onCl
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius.toPx() + inset),
                     style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
             }
-        }.clickable(interactionSource = source, indication = null, onClick = onClick)
+        }.combinedClickable(onLongClick = onLongClick, onClick = onClick)
 }
 
 @Composable

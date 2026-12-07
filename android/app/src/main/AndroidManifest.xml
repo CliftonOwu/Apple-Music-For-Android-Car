@@ -15,7 +15,7 @@
     <application
         android:name=".AppleMusicApp"
         android:allowBackup="false"
-        android:label="Apple Music TV"
+        android:label="Apple Music Car"
         android:icon="@mipmap/ic_launcher"
         android:banner="@drawable/banner"
         android:theme="@style/Theme.AppleMusicTV"
@@ -39,7 +39,7 @@
         </activity>
 
         <activity-alias android:name=".RedLauncher" android:targetActivity=".MainActivity"
-            android:enabled="true" android:exported="true" android:label="Apple Music TV" android:icon="@mipmap/ic_launcher">
+            android:enabled="true" android:exported="true" android:label="Apple Music Car" android:icon="@mipmap/ic_launcher">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -48,7 +48,7 @@
         </activity-alias>
 
         <activity-alias android:name=".WhiteLauncher" android:targetActivity=".MainActivity"
-            android:enabled="false" android:exported="true" android:label="Apple Music TV" android:icon="@mipmap/ic_launcher_white">
+            android:enabled="false" android:exported="true" android:label="Apple Music Car" android:icon="@mipmap/ic_launcher_white">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

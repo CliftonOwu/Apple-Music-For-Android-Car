@@ -199,6 +199,10 @@ fun AppShell(modifier: Modifier = Modifier, onStartupReady: () -> Unit = {}) {
     }
     var tabFocusEntryId by remember { mutableIntStateOf(0) }
     val isOnNowPlaying = currentRoute == Screen.NowPlaying.route
+    // The player owns its own chrome timing, and the header rides along with it: tapping the
+    // cover (or empty space) reveals the tabs and the Apple logo instead of opening the wall.
+    val playerChromeVisible by navVm.playerChromeVisible.collectAsState()
+    val topBarVisible = !isOnNowPlaying || playerChromeVisible
     val destinationTab = returnState.owner(currentEntry)
     val idleLifecycle = remember { kotlinx.coroutines.flow.MutableStateFlow(androidx.lifecycle.Lifecycle.State.INITIALIZED) }
     val entryLifecycle by (currentEntry?.lifecycle?.currentStateFlow ?: idleLifecycle).collectAsState()
@@ -781,9 +785,9 @@ fun AppShell(modifier: Modifier = Modifier, onStartupReady: () -> Unit = {}) {
             }
         }
 
-        // Keep pixels for the short exit, but disable focus/touch as soon as the player opens.
-        AnimatedVisibility(visible = !isOnNowPlaying,
-            modifier = Modifier.align(Alignment.TopCenter).motionInput(!isOnNowPlaying),
+        // Keep pixels for the short exit, but disable focus/touch as soon as the player chrome hides.
+        AnimatedVisibility(visible = topBarVisible,
+            modifier = Modifier.align(Alignment.TopCenter).motionInput(topBarVisible),
             enter = fadeIn(tween(
                 com.applemusicktv.ui.navigation.PlayerEntryMotion.duration(uiMotion),
                 easing = com.applemusicktv.ui.navigation.PlayerEntryMotion.easing,
@@ -821,10 +825,8 @@ fun AppShell(modifier: Modifier = Modifier, onStartupReady: () -> Unit = {}) {
                 isPlaying = playerState.isPlaying || (videoActive && videoPlaying),
                 beatAnalyzer = playerVm.beatAnalyzer,
                 onSelect = { tab ->
-                    // Focus can move again before the next composition. Read the live
-                    // destination so rapid arrows never select against a stale route.
-                    val activeRoute = navController.currentDestination?.route
-                    if (activeRoute == Screen.NowPlaying.route) return@TopNavBar
+                    // The header is now live on the player too, so a tap there is a real
+                    // request to leave it; selectTab() drops the transient player entry.
                     if (returnState.contentFocusHandoff) return@TopNavBar
                     pendingTabFocus = null
                     selectedTab = tab

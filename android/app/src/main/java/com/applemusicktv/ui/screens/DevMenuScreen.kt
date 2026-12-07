@@ -189,15 +189,15 @@ fun DevMenuScreen(
                     else vm.checkUpdates(manual = true)
                 }
                 SettingDivider()
-                ActionSettingRow(tx("官网", "Official website"), "applemusictv.pages.dev") {
+                ActionSettingRow(tx("官网", "Official website"), OFFICIAL_WEBSITE_LABEL) {
                     openOfficialWebsite(ctx, english)
                 }
                 SettingDivider()
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(tx("反馈与建议", "Feedback & suggestions"), fontSize = 14.sp, fontWeight = FontWeight.Bold,
                         color = com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFF1D1D1F), Color(0xFFF5F5F7)))
-                    Text(tx("如有问题或建议，欢迎联系开发者：lavande.yongwei@gmail.com",
-                        "For questions or suggestions, please contact the developer: lavande.yongwei@gmail.com"),
+                    Text(tx("如有问题或建议，欢迎联系开发者：cliftonowu@outlook.com",
+                        "For questions or suggestions, please contact the developer: cliftonowu@outlook.com"),
                         fontSize = 12.sp, lineHeight = 18.sp, color = com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFF6E6E73), Color(0xFFB1B1B8)))
                 }
             }
