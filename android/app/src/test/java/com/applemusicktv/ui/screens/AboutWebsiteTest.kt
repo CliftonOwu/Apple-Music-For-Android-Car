@@ -21,7 +21,9 @@ class AboutWebsiteTest {
     @Test fun websiteLaunchUsesBrowsableHttpsAndHandlesMissingBrowser() {
         val intent = officialWebsiteIntent()
         assertEquals(Intent.ACTION_VIEW, intent.action)
-        assertEquals("https://applemusictv.pages.dev", intent.data.toString())
+        // The fork points this row at its own repo; assert the configured value, not a literal.
+        assertEquals(OFFICIAL_WEBSITE_URL, intent.data.toString())
+        assertTrue(intent.data.toString().startsWith("https://"))
         assertTrue(intent.hasCategory(Intent.CATEGORY_BROWSABLE))
         val base = ApplicationProvider.getApplicationContext<Context>()
         var called = false
