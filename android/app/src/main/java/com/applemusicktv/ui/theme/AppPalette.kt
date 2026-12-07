@@ -84,14 +84,18 @@ object AppPalette {
     // frosted look is therefore built from light: a soft vertical fill that lets the page
     // and artwork bleed through, a bright top sheen, and a hairline bevel that fades out
     // towards the bottom — the same cues iOS uses, without the refraction pass.
-    val glassFillTop get() = adaptive(Color(0xBFFFFFFF), Color(0xBF1C1C1E))
-    val glassFillBottom get() = adaptive(Color(0x9CFFFFFF), Color(0xA61C1C1E))
+    //
+    // The light fill is a hair grey rather than pure white on purpose: over a white page a
+    // pure-white capsule would swallow the white selection pill and the header would lose
+    // its "which tab am I on" cue entirely.
+    val glassFillTop get() = adaptive(Color(0xE0F2F2F7), Color(0xBF1C1C1E))
+    val glassFillBottom get() = adaptive(Color(0xD1F2F2F7), Color(0xA61C1C1E))
     val glassSheen get() = adaptive(Color(0x9EFFFFFF), Color(0x24FFFFFF))
     val glassRimTop get() = adaptive(Color(0xA6FFFFFF), Color(0x40FFFFFF))
     val glassRimBottom get() = adaptive(Color(0x1A000000), Color(0x1AFFFFFF))
 
-    /** The sliding selection pill inside the capsule: brighter glass, so the label stays legible. */
-    val pillFillTop get() = adaptive(Color(0xF5FFFFFF), Color(0x33FFFFFF))
-    val pillFillBottom get() = adaptive(Color(0xDBFFFFFF), Color(0x1FFFFFFF))
+    /** The sliding selection pill: solid white on light so it reads on a white page, lifted in dark. */
+    val pillFillTop get() = adaptive(Color(0xFFFFFFFF), Color(0x33FFFFFF))
+    val pillFillBottom get() = adaptive(Color(0xFFFFFFFF), Color(0x1FFFFFFF))
     val pillRim get() = adaptive(Color(0x8CFFFFFF), Color(0x33FFFFFF))
 }
