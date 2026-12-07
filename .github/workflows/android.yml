@@ -30,6 +30,20 @@ jobs:
           java-version: '17'
       - run: chmod +x ./gradlew
       - run: ./gradlew :app:testDebugUnitTest --no-daemon
+      # Job logs need repo admin to read; annotations are public. Surface every failing
+      # test as its own annotation so the run page (and the REST API) names it.
+      - name: Name the failing tests
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for path in sorted(glob.glob('app/build/test-results/testDebugUnitTest/*.xml')):
+              for tc in ET.parse(path).getroot().iter('testcase'):
+                  for bad in [*tc.findall('failure'), *tc.findall('error')]:
+                      text = (bad.get('message') or bad.text or 'failed').strip().splitlines()
+                      first = (text[0][:250] if text else 'failed')
+                      print(f"::error title={tc.get('classname')}.{tc.get('name')}::{first}")
+          PY
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
