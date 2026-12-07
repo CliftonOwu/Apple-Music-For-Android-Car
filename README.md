@@ -13,7 +13,9 @@
 	解除api限制；
 	正在播放页面单点显示功能按钮，长按专辑图片显示专辑墙；
 	优化触摸流畅度；
-<img width="1920" height="785" alt="04a242769106c553613f584a6b06eda2" src="https://github.com/user-attachments/assets/e67093ac-1224-4c11-bf13-6a87e5c99672" />
-<img width="1920" height="785" alt="7aaab2725fba5bf56e4a455f1668cb7f" src="https://github.com/user-attachments/assets/3902a31d-6ad3-4fd9-8b37-9c4701953ebe" />
-<img width="1920" height="785" alt="442439b8b3e1e0c5fcd83315af21b859" src="https://github.com/user-attachments/assets/e7e1e23d-45a1-435c-9fc0-6cc5ce242fe1" />
-<img width="1920" height="785" alt="a6dc6d4f54f1af9a5796cde20d8ae0a0" src="https://github.com/user-attachments/assets/be053d18-9637-4e2e-9c53-7122eda53145" />
+<img width="1920" height="1080" alt="20261207_182605" src="https://github.com/user-attachments/assets/d2b37c32-c0cb-4db3-8420-156b5faa9d9f" />
+<img width="1920" height="1080" alt="20261207_182619" src="https://github.com/user-attachments/assets/9823ad16-943a-4c9d-940b-223b5112e82c" />
+<img width="1920" height="1080" alt="20261207_182510" src="https://github.com/user-attachments/assets/f5104d86-f089-4322-b9bb-ada38ae23894" />
+<img width="1920" height="1080" alt="20261207_182529" src="https://github.com/user-attachments/assets/77f8309e-2ac7-4d22-a3c5-1bc4c6cebbcf" />
+<img width="1920" height="1080" alt="20261207_182549" src="https://github.com/user-attachments/assets/2dbf8788-234e-4bed-83d7-3ca6985fdcc9" />
+
