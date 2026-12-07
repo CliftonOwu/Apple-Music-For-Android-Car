@@ -2,12 +2,21 @@ package com.applemusicktv
 
 import com.applemusicktv.i18n.tr
 
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
 import com.applemusicktv.ui.AppShell
 import com.applemusicktv.ui.viewmodel.MusicVideoViewModel
 import com.applemusicktv.ui.viewmodel.NavigationViewModel
@@ -40,16 +49,36 @@ class MainActivity : ComponentActivity() {
         if (preferred != null) {
             window.attributes = window.attributes.apply { preferredDisplayModeId = preferred.modeId }
         }
+        com.applemusicktv.ui.theme.AppPalette.load(applicationContext)
+        com.applemusicktv.ui.theme.WindowChrome.load(applicationContext)
         applyImmersiveWindow()
         if (Build.VERSION.SDK_INT >= 31) {
             val restored = setTranslucent(false)
             android.util.Log.i("BrandStartup", "Opaque runtime restored=$restored")
         }
-        com.applemusicktv.ui.theme.AppPalette.load(applicationContext)
         setContent {
-            com.applemusicktv.ui.components.LargeScreenGate(onAccessChanged = ::updateWindowAccess) {
-                com.applemusicktv.ui.components.StartupHost { ready ->
-                    com.applemusicktv.ui.theme.ProvideTvFontWeights { AppShell(onStartupReady = ready) }
+            // Reading the preference makes this lambda recompose when the Appearance
+            // switch flips, so the bars come back (or go away) without a relaunch and
+            // without disturbing playback.
+            val hideBars = com.applemusicktv.ui.theme.WindowChrome.hideSystemBars
+            LaunchedEffect(hideBars) { applyImmersiveWindow() }
+            // The window stays edge-to-edge (`decorFits = false`) in both states. When the
+            // bars are visible the content is inset here instead, and the root keeps the
+            // palette colour so the bar strip never shows the red splash drawable —
+            // API 35 ignores both the decor-fits flag and the bar colours anyway.
+            Box(
+                Modifier.fillMaxSize().background(com.applemusicktv.ui.theme.AppPalette.background)
+            ) {
+                Box(
+                    Modifier.fillMaxSize().then(
+                        if (hideBars) Modifier else Modifier.windowInsetsPadding(WindowInsets.systemBars)
+                    )
+                ) {
+                    com.applemusicktv.ui.components.LargeScreenGate(onAccessChanged = ::updateWindowAccess) {
+                        com.applemusicktv.ui.components.StartupHost { ready ->
+                            com.applemusicktv.ui.theme.ProvideTvFontWeights { AppShell(onStartupReady = ready) }
+                        }
+                    }
                 }
             }
         }
@@ -69,16 +98,21 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun applyImmersiveWindow() {
-        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = android.graphics.Color.TRANSPARENT
-        window.navigationBarColor = android.graphics.Color.TRANSPARENT
-        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
-            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-        }
+        com.applemusicktv.ui.theme.WindowChrome.apply(this)
         if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply {
             layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
+    }
+
+    /**
+     * `uiMode` is declared in the manifest's configChanges, so switching the device between
+     * light and dark no longer recreates the activity (which would kill playback). The
+     * System appearance therefore has to be re-read by hand.
+     */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        com.applemusicktv.ui.theme.AppPalette.refreshSystem(applicationContext)
+        applyImmersiveWindow()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

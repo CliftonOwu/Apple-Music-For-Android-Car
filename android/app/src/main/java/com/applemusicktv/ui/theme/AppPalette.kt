@@ -1,6 +1,7 @@
 package com.applemusicktv.ui.theme
 
 import android.content.Context
+import android.content.res.Configuration
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -9,13 +10,65 @@ import androidx.compose.ui.graphics.luminance
 
 /** Browsing surfaces follow the selected appearance; artwork and player retain their own colors. */
 object AppPalette {
-    var isDark by mutableStateOf(false)
+    private const val PREFS = "appearance"
+    private const val KEY_MODE = "mode"
+    private const val KEY_LEGACY_DARK = "dark"
+
+    /**
+     * [System] tracks the device light/dark setting; the other two pin the appearance
+     * regardless of what the device reports. Defaults to [System] so a TV box that
+     * flips to dark at night takes the app with it.
+     */
+    enum class Mode { System, Light, Dark }
+
+    var mode by mutableStateOf(Mode.System)
         private set
-    fun load(context: Context) { isDark = context.getSharedPreferences("appearance", Context.MODE_PRIVATE).getBoolean("dark", false) }
-    fun setDark(context: Context, enabled: Boolean) {
-        isDark = enabled
-        context.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit().putBoolean("dark", enabled).apply()
+
+    /** Last known device appearance; only meaningful while [mode] is [Mode.System]. */
+    private var systemDark by mutableStateOf(false)
+
+    /** Resolved appearance — this is what every caller actually reads. */
+    val isDark: Boolean
+        get() = when (mode) {
+            Mode.Dark -> true
+            Mode.Light -> false
+            Mode.System -> systemDark
+        }
+
+    fun load(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        mode = when {
+            prefs.contains(KEY_MODE) ->
+                runCatching { Mode.valueOf(prefs.getString(KEY_MODE, Mode.System.name).orEmpty()) }
+                    .getOrDefault(Mode.System)
+            // Builds before the system-following mode stored a single light/dark switch.
+            // Adopt it once so an existing choice survives the upgrade.
+            prefs.contains(KEY_LEGACY_DARK) -> if (prefs.getBoolean(KEY_LEGACY_DARK, false)) Mode.Dark else Mode.Light
+            else -> Mode.System
+        }
+        systemDark = isSystemDark(context)
     }
+
+    fun setMode(context: Context, next: Mode) {
+        mode = next
+        systemDark = isSystemDark(context)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_MODE, next.name).apply()
+    }
+
+    fun setDark(context: Context, enabled: Boolean) = setMode(context, if (enabled) Mode.Dark else Mode.Light)
+
+    /**
+     * The device switched between light and dark at runtime. With `uiMode` in the
+     * activity's `configChanges` there is no recreation, so the palette has to pick the
+     * new value up by hand.
+     */
+    fun refreshSystem(context: Context) {
+        systemDark = isSystemDark(context)
+    }
+
+    private fun isSystemDark(context: Context): Boolean =
+        (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
     fun adaptive(light: Color, dark: Color): Color = if (isDark) dark else light
     val background get() = adaptive(Color.White, Color(0xFF101012))
     val primary get() = adaptive(Color(0xFF1D1D1F), Color(0xFFF5F5F7))

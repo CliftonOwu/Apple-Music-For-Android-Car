@@ -576,11 +576,38 @@ internal fun AppearanceSettingsSection() {
     val ctx = LocalContext.current
     val english = com.applemusicktv.i18n.AppLanguage.code == "en"
     fun tx(zh: String, en: String) = if (english) en else zh
-    val dark = com.applemusicktv.ui.theme.AppPalette.isDark
+    val mode = com.applemusicktv.ui.theme.AppPalette.mode
+    val modes = com.applemusicktv.ui.theme.AppPalette.Mode.entries
+    fun modeLabel(m: com.applemusicktv.ui.theme.AppPalette.Mode) = when (m) {
+        com.applemusicktv.ui.theme.AppPalette.Mode.System -> tx("跟随系统", "System")
+        com.applemusicktv.ui.theme.AppPalette.Mode.Light -> tx("浅色", "Light")
+        com.applemusicktv.ui.theme.AppPalette.Mode.Dark -> tx("深色", "Dark")
+    }
+    fun shift(direction: Int) {
+        com.applemusicktv.ui.theme.AppPalette.setMode(
+            ctx,
+            modes[(com.applemusicktv.ui.theme.AppPalette.mode.ordinal + direction + modes.size) % modes.size],
+        )
+    }
+    val resolved = if (com.applemusicktv.ui.theme.AppPalette.isDark) tx("深色", "dark") else tx("浅色", "light")
     SettingsSection(tx("外观", "Appearance")) {
-        Stepper(tx("界面模式", "Appearance"), if (dark) tx("深色", "Dark") else tx("浅色", "Light"),
-            tx("选择应用界面的显示模式", "Choose the app appearance"),
-            { com.applemusicktv.ui.theme.AppPalette.setDark(ctx, !com.applemusicktv.ui.theme.AppPalette.isDark) },
-            { com.applemusicktv.ui.theme.AppPalette.setDark(ctx, !com.applemusicktv.ui.theme.AppPalette.isDark) })
+        Stepper(
+            tx("界面模式", "Appearance"), modeLabel(mode),
+            if (mode == com.applemusicktv.ui.theme.AppPalette.Mode.System)
+                tx("跟随设备设置，当前为$resolved", "Follows the device; currently $resolved")
+            else tx("固定显示，不随设备切换", "Pinned; ignores the device setting"),
+            { shift(-1) }, { shift(1) },
+        )
+        SettingDivider()
+        val hideBars = com.applemusicktv.ui.theme.WindowChrome.hideSystemBars
+        Toggle(
+            tx("隐藏状态栏与导航栏", "Hide status & navigation bars"), hideBars,
+            tx("全屏沉浸显示；关闭后系统栏会占用部分画面", "Full-screen immersive; turning this off gives the system bars their space back"),
+        ) {
+            com.applemusicktv.ui.theme.WindowChrome.setHideSystemBars(
+                ctx,
+                !com.applemusicktv.ui.theme.WindowChrome.hideSystemBars,
+            )
+        }
     }
 }
