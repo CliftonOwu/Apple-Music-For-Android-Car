@@ -28,11 +28,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.semantics
@@ -147,16 +151,30 @@ fun TopNavBar(
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.widthIn(max = capsuleMaxWidth)
                 .testTag("topNavCapsule")
-                .background(com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFFF0F0F3), Color(0xFF29292D)), shape)
-                .border(0.75.dp, com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFFDADADD), Color(0xFF48484D)), shape)
+                .drawBehind { drawGlassCapsule() }
                 .onGloballyPositioned { capsuleOrigin = it.positionInWindow() }) {
                 // A single white pill represents both keyboard focus and selection.
                 Canvas(Modifier.matchParentSize()) {
                     if (selectedTarget != null && pillReady) {
                         val origin = Offset(pillX.value, pillY.value)
                         val pillSize = Size(pillWidth.value, pillHeight.value)
-                        drawRoundRect(com.applemusicktv.ui.theme.AppPalette.adaptive(Color.White, Color(0xFF48484D)), topLeft = origin, size = pillSize,
-                            cornerRadius = CornerRadius(pillHeight.value / 2f))
+                        // Glass sliver: brighter than the capsule so the selected label keeps its contrast.
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(
+                                0f to com.applemusicktv.ui.theme.AppPalette.pillFillTop,
+                                1f to com.applemusicktv.ui.theme.AppPalette.pillFillBottom,
+                                startY = origin.y, endY = origin.y + pillSize.height,
+                            ),
+                            topLeft = origin, size = pillSize, cornerRadius = CornerRadius(pillHeight.value / 2f))
+                        run {
+                            val rim = 0.6.dp.toPx()
+                            drawRoundRect(
+                                color = com.applemusicktv.ui.theme.AppPalette.pillRim,
+                                topLeft = origin + Offset(rim / 2f, rim / 2f),
+                                size = Size((pillSize.width - rim).coerceAtLeast(0f), (pillSize.height - rim).coerceAtLeast(0f)),
+                                cornerRadius = CornerRadius((pillHeight.value - rim).coerceAtLeast(0f) / 2f),
+                                style = Stroke(rim))
+                        }
                         if (focusBorderAlpha.value > 0f) {
                             val stroke = 1.5.dp.toPx()
                             drawRoundRect(com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFFC7C7CC), Color(0xFF707078)).copy(alpha = focusBorderAlpha.value),
@@ -230,4 +248,32 @@ fun TopNavBar(
             }
         }
     }
+}
+
+/**
+ * Frosted capsule: translucent vertical fill, a bright top sheen, then a hairline bevel that
+ * fades towards the bottom. Cheap by construction — three rects, no offscreen pass, no blur —
+ * so it costs nothing while a page scrolls underneath.
+ */
+private fun DrawScope.drawGlassCapsule() {
+    val palette = com.applemusicktv.ui.theme.AppPalette
+    val radius = CornerRadius(size.height / 2f)
+    drawRoundRect(
+        brush = Brush.verticalGradient(listOf(palette.glassFillTop, palette.glassFillBottom), endY = size.height),
+        cornerRadius = radius,
+    )
+    drawRoundRect(
+        brush = Brush.verticalGradient(
+            0f to palette.glassSheen, 0.55f to Color.Transparent, startY = 0f, endY = size.height),
+        cornerRadius = radius,
+    )
+    val stroke = 0.75.dp.toPx()
+    drawRoundRect(
+        brush = Brush.verticalGradient(
+            0f to palette.glassRimTop, 1f to palette.glassRimBottom, startY = 0f, endY = size.height),
+        topLeft = Offset(stroke / 2f, stroke / 2f),
+        size = Size((size.width - stroke).coerceAtLeast(0f), (size.height - stroke).coerceAtLeast(0f)),
+        cornerRadius = CornerRadius((size.height - stroke).coerceAtLeast(0f) / 2f),
+        style = Stroke(stroke),
+    )
 }

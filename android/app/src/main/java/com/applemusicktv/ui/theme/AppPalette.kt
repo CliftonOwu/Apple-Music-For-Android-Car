@@ -77,4 +77,21 @@ object AppPalette {
     val selected get() = adaptive(Color(0xFFE8E8ED), Color(0xFF38383D))
     val accent = Color(0xFFFA233B)
     fun contentOn(background: Color): Color = if (background.luminance() < 0.4f) Color.White else Color(0xFF1D1D1F)
+
+    // ── Translucent "glass" chrome (the header capsule) ───────────────────────────────────
+    // Compose cannot blur what sits *behind* a composable (Modifier.blur blurs its own
+    // content), and a per-frame backdrop blur would be ruinous on TV GPUs anyway. The
+    // frosted look is therefore built from light: a soft vertical fill that lets the page
+    // and artwork bleed through, a bright top sheen, and a hairline bevel that fades out
+    // towards the bottom — the same cues iOS uses, without the refraction pass.
+    val glassFillTop get() = adaptive(Color(0xBFFFFFFF), Color(0xBF1C1C1E))
+    val glassFillBottom get() = adaptive(Color(0x9CFFFFFF), Color(0xA61C1C1E))
+    val glassSheen get() = adaptive(Color(0x9EFFFFFF), Color(0x24FFFFFF))
+    val glassRimTop get() = adaptive(Color(0xA6FFFFFF), Color(0x40FFFFFF))
+    val glassRimBottom get() = adaptive(Color(0x1A000000), Color(0x1AFFFFFF))
+
+    /** The sliding selection pill inside the capsule: brighter glass, so the label stays legible. */
+    val pillFillTop get() = adaptive(Color(0xF5FFFFFF), Color(0x33FFFFFF))
+    val pillFillBottom get() = adaptive(Color(0xDBFFFFFF), Color(0x1FFFFFFF))
+    val pillRim get() = adaptive(Color(0x8CFFFFFF), Color(0x33FFFFFF))
 }

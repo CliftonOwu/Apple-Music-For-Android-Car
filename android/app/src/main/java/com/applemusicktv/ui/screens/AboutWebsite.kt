@@ -12,8 +12,8 @@ import android.widget.Toast
  * `update.json` endpoint (it requires a matching packageName plus `/downloads/` URLs that
  * a plain repository page cannot satisfy).
  */
-internal const val OFFICIAL_WEBSITE_URL = "https://github.com/CliftonOwu/Apple-Music-For-Android-TV"
-internal const val OFFICIAL_WEBSITE_LABEL = "github.com/CliftonOwu/Apple-Music-For-Android-TV"
+internal const val OFFICIAL_WEBSITE_URL = "https://github.com/CliftonOwu/Apple-Music-For-Android-Car"
+internal const val OFFICIAL_WEBSITE_LABEL = "github.com/CliftonOwu/Apple-Music-For-Android-Car"
 
 internal fun updateFailureMessage(english: Boolean): String = if (english)
     "Check your connection and try again. Some TV brands restrict app self-updates. Please visit the official website to manually download and install the update."
