@@ -92,7 +92,12 @@ class DevMenuViewModel @Inject constructor(
                     http = releaseUpdater.downloadClient)
                 _update.update { it.copy(phase = "ready", ready = file) }
                 installUpdate()
-            } catch (_: Exception) { _update.update { it.copy(phase = "downloadError", manualResult = true) } }
+            } catch (e: Exception) {
+                // A certificate mismatch is not a download problem: the file is complete and the
+                // system will reject it no matter how many times we retry.
+                val phase = if (e is com.applemusicktv.data.updates.UpdateSignatureMismatchException) "signatureMismatch" else "downloadError"
+                _update.update { it.copy(phase = phase, manualResult = true) }
+            }
         }
     }
     fun installUpdate() {

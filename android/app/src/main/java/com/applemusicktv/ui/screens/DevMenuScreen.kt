@@ -180,12 +180,15 @@ fun DevMenuScreen(
                     "latest" -> tx("当前已是最新版本", "You're up to date")
                     "downloading" -> tx("正在下载 ${update.progress}%", "Downloading ${update.progress}%")
                     "ready", "permission" -> tx("安装包已下载，点击继续安装", "Download complete; select to install")
+                    "signatureMismatch" -> tx("签名与当前版本不一致，需卸载后重装", "Signature changed; uninstall once to update")
                     "incompatible" -> tx("新版本不支持当前系统", "The update requires a newer Android version")
                     "error", "downloadError", "installError" -> tx("检查或安装失败，点击重试", "Update failed; select to retry")
                     else -> tx("点击检查更新", "Select to check for updates")
                 }
                 ActionSettingRow(tx("当前版本 ${com.applemusicktv.BuildConfig.VERSION_NAME.removePrefix("3.0-")}", "Version ${com.applemusicktv.BuildConfig.VERSION_NAME.removePrefix("3.0-")}"), details) {
                     if (update.phase == "ready" || update.phase == "permission") vm.installUpdate()
+                    // Re-downloading cannot fix a signature mismatch; repeat the explanation instead.
+                    else if (update.phase == "signatureMismatch") vm.showUpdateResult()
                     else vm.checkUpdates(manual = true)
                 }
                 SettingDivider()
@@ -253,6 +256,7 @@ fun DevMenuScreen(
             "latest" -> tx("当前已是最新版本", "You're up to date")
             "permission" -> tx("允许安装应用", "Allow app installation")
             "incompatible" -> tx("暂无法更新", "Update unavailable")
+            "signatureMismatch" -> tx("需要卸载后重装", "Reinstall required")
             else -> tx("更新失败", "Update failed")
         }
         val message = when (update.phase) {
@@ -260,6 +264,9 @@ fun DevMenuScreen(
             "latest" -> tx("当前版本已是最新版本。", "You have the latest version.")
             "permission" -> tx("请允许从此来源安装，返回后点击「确定」以继续安装。", "Allow installation from this source, then return and select OK to continue installation.")
             "incompatible" -> tx("新版本需要更新的 Android 系统。", "The new version requires a newer Android version.")
+            "signatureMismatch" -> tx(
+                "这个安装包和当前版本的签名不一致（构建时换了签名密钥），系统不允许覆盖安装。请先在系统设置里卸载本应用，再到 Releases 页面下载最新安装包安装一次；之后的更新可以直接在应用内完成。",
+                "This build was signed with a different key than the installed app, so Android will not overwrite it. Uninstall this app once, then install the latest APK from the Releases page by hand; updates work in-app again after that.")
             else -> updateFailureMessage(english)
         }
         com.applemusicktv.ui.components.ConfirmationDialog(title = title, message = message,

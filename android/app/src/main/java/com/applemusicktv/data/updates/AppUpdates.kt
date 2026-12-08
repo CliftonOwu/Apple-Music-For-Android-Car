@@ -21,6 +21,14 @@ import org.json.JSONObject
 
 data class UpdateInfo(val version: String, val code: Int, val url: String, val size: Long, val sha256: String, val minSdk: Int, val notes: String)
 
+/**
+ * The downloaded APK is signed with a different key than the installed app. Android refuses to
+ * update in place (INSTALL_FAILED_UPDATE_INCOMPATIBLE), and retrying cannot help — the only way
+ * forward is uninstalling once and installing the release by hand, so it must not look like a
+ * generic download failure.
+ */
+class UpdateSignatureMismatchException : IOException("APK signing certificate mismatch")
+
 class AppUpdates(private val context: Context, private val manifestUrl: String = BuildConfig.UPDATE_BASE_URL + "/update.json") {
     private val client = updateHttpClient(manifestUrl)
     suspend fun check(): UpdateInfo = withContext(Dispatchers.IO) {
@@ -96,7 +104,7 @@ class AppUpdates(private val context: Context, private val manifestUrl: String =
             val signatures = if (Build.VERSION.SDK_INT >= 28) p.signingInfo?.apkContentsSigners else p.signatures
             return signatures.orEmpty().map { signature -> MessageDigest.getInstance("SHA-256").digest(signature.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) } }.toSet()
         }
-        if (certs(installed).isEmpty() || certs(candidate) != certs(installed)) throw IOException("APK signing certificate mismatch")
+        if (certs(installed).isEmpty() || certs(candidate) != certs(installed)) throw UpdateSignatureMismatchException()
     }
     fun install(file: File): Boolean {
         if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {

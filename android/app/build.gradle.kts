@@ -26,6 +26,31 @@ val gitSha: String = providers.exec {
     isIgnoreExitValue = true
 }.standardOutput.asText.map { it.trim() }.orElse("unknown").get().ifBlank { "unknown" }
 
+/**
+ * One signing key for every build.
+ *
+ * `signingConfigs.debug` resolves the key through AGP's own idea of `~/.android`, which on CI
+ * silently generated a *new* certificate on every run — so each release installed as a different
+ * app and the in-app update could never overwrite the installed one (INSTALL_FAILED_UPDATE_INCOMPATIBLE
+ * after a download that reached 100%). This reads the key from an explicit path instead, and takes
+ * the store type and alias out of the file itself, because it may be a PKCS12 export or a JKS.
+ */
+val pinnedKeystoreFile = File(
+    System.getenv("AMTV_KEYSTORE_PATH") ?: System.getProperty("user.home") + "/.android/debug.keystore"
+)
+val pinnedKeystorePassword = System.getenv("AMTV_KEYSTORE_PASSWORD") ?: "android"
+/** (storeType, alias) of the first key found, or null when there is no usable key at that path. */
+val pinnedKeystoreKey: Pair<String, String>? = pinnedKeystoreFile.takeIf { it.isFile }?.let { file ->
+    listOf("PKCS12", "JKS").firstNotNullOfOrNull { type ->
+        runCatching {
+            val store = java.security.KeyStore.getInstance(type).apply {
+                file.inputStream().use { load(it, pinnedKeystorePassword.toCharArray()) }
+            }
+            store.aliases().toList().firstOrNull()?.let { alias -> type to alias }
+        }.getOrNull()
+    }
+}
+
 android {
     namespace = "com.applemusicktv"
     compileSdk = 35
@@ -47,14 +72,29 @@ android {
         buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
     }
 
+    signingConfigs {
+        // Only when a key is actually reachable: a signing config without a store file breaks
+        // every task, including the ones that never sign anything.
+        if (pinnedKeystoreKey != null) {
+            create("pinned") {
+                storeFile = pinnedKeystoreFile
+                storeType = pinnedKeystoreKey.first
+                storePassword = pinnedKeystorePassword
+                keyAlias = pinnedKeystoreKey.second
+                keyPassword = System.getenv("AMTV_KEY_PASSWORD") ?: pinnedKeystorePassword
+            }
+        }
+    }
+
     buildTypes {
         getByName("release") {
             isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
-            // Continue the installed candidate's certificate so adb install -r preserves data.
-            // The build type and debuggable flag remain Release regardless of the key's name.
-            signingConfig = signingConfigs.getByName("debug")
+            // Continue the installed candidate's certificate so the in-app update can overwrite
+            // it. The build type and debuggable flag stay Release regardless of the key's name.
+            signingConfig = if (pinnedKeystoreKey != null)
+                signingConfigs.getByName("pinned") else signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
