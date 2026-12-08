@@ -86,8 +86,8 @@ fun AppShell(modifier: Modifier = Modifier, onStartupReady: () -> Unit = {}) {
     val mvVm: com.applemusicktv.ui.viewmodel.MusicVideoViewModel = hiltViewModel()
     val tabFocus = remember { TopNavTab.entries.associateWith { FocusRequester() } }
     var pendingTabFocus by remember { mutableStateOf<TopNavTab?>(null) }
-    // Double-pressing a Tab lands on its first page at the top. The first press of the pair is
-    // still an ordinary selection, so nothing is delayed waiting for a possible second one.
+    // Presses on the header are acted on immediately - nothing waits to see whether a second
+    // press follows - so the pair is recognised by looking back at the last one instead.
     val tabPresses = remember { com.applemusicktv.ui.navigation.TabPressEscalation() }
     var tabFocusRequestId by remember { mutableIntStateOf(0) }
     var focusedTopTab by remember { mutableStateOf<TopNavTab?>(null) }
@@ -839,16 +839,13 @@ fun AppShell(modifier: Modifier = Modifier, onStartupReady: () -> Unit = {}) {
                     selectedTab = tab
                     returnState.selectTab(tab)
                 },
-                // A second press of the same Tab within the window means "back to that Tab's
-                // first page, at the top". Pressing once still just selects it, so the header
-                // keeps its habit of one press to switch, two to reset.
+                // One press lands on that Tab's first page (or the top, when it is already
+                // there); a quick second press unwinds that restored page the rest of the way.
                 onPress = { tab ->
                     if (returnState.contentFocusHandoff) return@TopNavBar
                     pendingTabFocus = null
                     selectedTab = tab
-                    if (tabPresses.isDoublePress(tab, android.os.SystemClock.uptimeMillis()))
-                        returnState.resetToTop(tab)
-                    else returnState.selectTab(tab)
+                    returnState.pressTab(tab, toTop = tabPresses.isDoublePress(tab, android.os.SystemClock.uptimeMillis()))
                 },
             )
         }

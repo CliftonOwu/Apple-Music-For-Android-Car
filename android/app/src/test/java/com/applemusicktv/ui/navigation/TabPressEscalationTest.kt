@@ -4,7 +4,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Pure timing rules; the navigation they trigger is covered by TabDoublePressTest. */
+/** Pure timing rules; the navigation they trigger is covered by TabPressTest. */
 class TabPressEscalationTest {
     private val presses = TabPressEscalation()
 

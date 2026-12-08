@@ -92,28 +92,36 @@ internal class NavigationReturnState(val nav: NavHostController) {
     fun cancel() { inputSerial++; tabReturnPending=false; pendingDetailFocus=null; if(pending != null || returnToTab != null) { pending=null; returnToTab=null; generation++ } }
 
     /**
-     * A double press on a header Tab: land on that Tab's first page, at the very top.
+     * One press of a header Tab.
      *
-     * Details stacked on the Tab are dropped, while the root page underneath keeps its own
-     * state; a Tab that is not on screen is selected the normal way first. The jump itself is
-     * served by the destination once it is resumed, because a page that is only now being
-     * popped back to has not registered its lists yet.
+     * On a Tab's own first page the press means "back to the top". A page deeper in - a detail
+     * of that same Tab - only means "back to the first page", so the position the user left is
+     * kept; a quick second press then asks for the top as well, which is what unwinds a page
+     * that was just restored. A different Tab keeps its old meaning: select it and land where
+     * it was left.
+     *
+     * The jump itself is served by the destination once it is resumed, because a page that is
+     * only now being popped back to has not registered its lists yet.
      */
-    fun resetToTop(tab: TopNavTab) {
-        val root=rootRoute(tab) ?: return
+    fun pressTab(tab: TopNavTab, toTop: Boolean) {
+        val root=rootRoute(tab) ?: return selectTab(tab)
         val current=nav.currentBackStackEntry ?: return
-        if (current.destination.route != root) {
-            if (owner(current) == tab && runCatching { nav.getBackStackEntry(root) }.isSuccess) {
-                // An in-flight restore would scroll the page again right after the jump.
-                cancel()
-                nav.popBackStack(root, inclusive = false)
-            } else selectTab(tab)
-        }
-        val landed=nav.currentBackStackEntry ?: return
-        // Only the first page can serve the jump; anything else would leave a stale request
-        // behind and move some unrelated page later.
-        if (landed.destination.route != root) return
-        topRequestEntry=landed.id
+        if (current.destination.route == root) { requestTop(current); return }
+        if (owner(current) == tab && runCatching { nav.getBackStackEntry(root) }.isSuccess) {
+            // An in-flight restore would scroll the page again right after the jump.
+            cancel()
+            nav.popBackStack(root, inclusive = false)
+        } else selectTab(tab)
+        if (toTop) nav.currentBackStackEntry?.let(::requestTop)
+    }
+
+    /**
+     * Only a first page can serve the jump: asking a detail would leave a stale request behind
+     * and move some unrelated page later.
+     */
+    private fun requestTop(entry: NavBackStackEntry) {
+        if (rootRoute(owner(entry)) != entry.destination.route) return
+        topRequestEntry=entry.id
         topRequest++
     }
 

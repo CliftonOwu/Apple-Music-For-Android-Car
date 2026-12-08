@@ -26,14 +26,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * A header press selects a Tab; the second press of the same Tab puts its first page back on top.
- * Both are driven through the real header buttons so the wiring (onPress, not onSelect) is part
- * of what is asserted.
+ * One header press lands on the Tab's first page - the top, when that page is already showing;
+ * a quick second press unwinds it the rest of the way. Both are driven through the real header
+ * buttons, so the wiring (onPress, not onSelect) is part of what is asserted.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[28],application=Application::class,qualifiers="w960dp-h540dp-land-mdpi")
 @OptIn(ExperimentalTestApi::class)
-class TabDoublePressTest {
+class TabPressTest {
     @get:Rule val compose=createComposeRule()
     private lateinit var nav:NavHostController
     private lateinit var returns:NavigationReturnState
@@ -69,7 +69,7 @@ class TabDoublePressTest {
                         returningComposable("detail") { Text("detail") }
                     }
                     TopNavBar(selected=returns.owner(entry),onSelect=returns::selectTab,onPress={ tab ->
-                        if(presses.isDoublePress(tab,clock)) returns.resetToTop(tab) else returns.selectTab(tab)
+                        returns.pressTab(tab,toTop=presses.isDoublePress(tab,clock))
                     },tabFocusRequesters=focuses,modifier=Modifier.align(Alignment.TopCenter))
                 }
             }
@@ -88,40 +88,38 @@ class TabDoublePressTest {
     }
     private fun assertRoute(route:String)=compose.runOnIdle {assertEquals(route,nav.currentDestination?.route)}
 
-    @Test fun onePressKeepsThePageWhereItWasAndTheSecondGoesToTheTop() {
+    @Test fun aPressOnTheFirstPageGoesToTheTop() {
         mount();scrollTo(40)
         press(TopNavTab.Library,1_000)
-        compose.runOnIdle {assertTrue("a single press must not move the page",listState.firstVisibleItemIndex>0)}
-        press(TopNavTab.Library,1_200)
         compose.runOnIdle {assertEquals(0,listState.firstVisibleItemIndex)}
     }
 
-    @Test fun aDoublePressFromADetailReturnsToThatFirstPageAtTheTop() {
+    @Test fun aPressInsideADetailOnlyReturnsToTheFirstPageAndKeepsWhereItWas() {
         mount();scrollTo(40)
         compose.runOnIdle {nav.navigate("detail")};compose.waitForIdle()
-        press(TopNavTab.Library,1_000);assertRoute("detail")
+        press(TopNavTab.Library,1_000)
+        assertRoute(Screen.Library.route)
+        compose.runOnIdle {assertTrue("a single press keeps the position",listState.firstVisibleItemIndex>0)}
+    }
+
+    @Test fun aQuickSecondPressUnwindsThatRestoredPageToTheTop() {
+        mount();scrollTo(40)
+        compose.runOnIdle {nav.navigate("detail")};compose.waitForIdle()
+        press(TopNavTab.Library,1_000)
+        compose.runOnIdle {assertTrue("the pair has not jumped yet",listState.firstVisibleItemIndex>0)}
         press(TopNavTab.Library,1_100)
         assertRoute(Screen.Library.route)
         compose.runOnIdle {assertEquals(0,listState.firstVisibleItemIndex)}
     }
 
-    @Test fun aSecondPressAfterTheWindowIsAnotherSelection() {
+    @Test fun aPressOnAnotherTabLandsWhereItWasLeft() {
         mount();scrollTo(40)
-        press(TopNavTab.Library,1_000)
-        press(TopNavTab.Library,1_000+TabPressEscalation.DOUBLE_PRESS_MS+1)
-        compose.runOnIdle {assertTrue("a slow second press is not a double press",listState.firstVisibleItemIndex>0)}
+        press(TopNavTab.Browse,1_000);assertRoute(Screen.Browse.route)
+        press(TopNavTab.Library,1_100);assertRoute(Screen.Library.route)
+        compose.runOnIdle {assertTrue("switching back does not jump",listState.firstVisibleItemIndex>0)}
     }
 
-    @Test fun hoppingToAnotherTabAndBackStartsAFreshPair() {
-        mount();scrollTo(40)
-        press(TopNavTab.Library,1_000)
-        press(TopNavTab.Browse,1_100);assertRoute(Screen.Browse.route)
-        press(TopNavTab.Library,1_200)
-        assertRoute(Screen.Library.route)
-        compose.runOnIdle {assertTrue("returning to a Tab is not a jump",listState.firstVisibleItemIndex>0)}
-    }
-
-    @Test fun aTabWithNothingToScrollIgnoresTheDoublePress() {
+    @Test fun aTabWithNothingToScrollIgnoresThePress() {
         mount()
         press(TopNavTab.Browse,1_000);assertRoute(Screen.Browse.route)
         press(TopNavTab.Browse,1_100);assertRoute(Screen.Browse.route)
