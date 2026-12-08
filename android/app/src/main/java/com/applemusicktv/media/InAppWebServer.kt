@@ -244,9 +244,11 @@ class InAppWebServer @Inject constructor(
                     if (dev.isEmpty()) addLog("WARN", "MusicKit sign-in: developer token unavailable")
                     // MusicKit builds the authorization URL from a storefront, and a mismatch
                     // with the account is exactly what "Storefront Country Code error" means
-                    // after Allow. Before a token exists the device locale is the best guess.
+                    // after Allow. With a verified token the app already knows the real one;
+                    // before that the device locale is the best guess available.
                     val country = java.util.Locale.getDefault().country.lowercase()
-                    val storefront = if (country.length == 2) country else "cn"
+                    val guess = if (country.length == 2) country else "cn"
+                    val storefront = if (prefs.hasMUT()) repo.storefront.ifEmpty { guess } else guess
                     send(out, 200, "application/json",
                         "{\"token\":\"$dev\",\"build\":\"${com.applemusicktv.BuildConfig.VERSION_NAME}\",\"storefront\":\"$storefront\"}")
                 }
@@ -577,14 +579,29 @@ function signInFeedback(text, isError) {
   el.style.color = isError ? '#b22222' : '#6e6e73';
 }
 
+function paramValue(name) {
+  var parts = (location.search || '').replace('?', '').split('&');
+  for (var i = 0; i < parts.length; i++) {
+    var kv = parts[i].split('=');
+    if (kv[0] === name) return decodeURIComponent(kv[1] || '');
+  }
+  return '';
+}
+
 function describeAuthError(e) {
   if (!e) return '未知错误';
   if (typeof e === 'string') return e;
-  var name = e.name || e.errorType || '';
-  var message = e.message || e.errorMessage || '';
-  var code = e.errorCode ? '(code ' + e.errorCode + ')' : '';
-  var text = name && message ? name + ': ' + message : (name || message);
-  return (text || String(e)) + (code ? ' ' + code : '');
+  var bits = [];
+  if (e.name) bits.push(String(e.name));
+  if (e.errorType && e.errorType !== e.name) bits.push(String(e.errorType));
+  if (e.message) bits.push(String(e.message));
+  else if (e.description) bits.push(String(e.description));
+  if (e.errorCode) bits.push('code ' + e.errorCode);
+  else if (e.status) bits.push('status ' + e.status);
+  var dump = '';
+  try { dump = JSON.stringify(e); } catch (x) {}
+  if (dump && dump.length > 2 && dump !== '{}' && bits.join(' ').indexOf(dump) < 0) bits.push(dump);
+  return bits.length ? bits.join(' · ') : String(e);
 }
 
 function validCountry(code) {
@@ -655,11 +672,10 @@ function retryWithStorefront(button) {
     signInFeedback('地区代码是两位字母，例如 cn、us、jp。', true);
     return;
   }
-  storefrontCode = code;
-  if (musicKitInstance) {
-    try { musicKitInstance.storefrontId = code; } catch (e) {}
-  }
-  beginAuthorize(button);
+  // configure() reads storefrontId only once, and assigning it on a live instance does not
+  // reliably reach the authorization URL in every MusicKit build. Reloading with ?sf= makes
+  // the value the one configure() actually starts from.
+  location.href = '?sf=' + encodeURIComponent(code);
 }
 
 function configureMusicKit() {
@@ -669,16 +685,21 @@ function configureMusicKit() {
       signInFeedback(musicKitError, true);
       return;
     }
+    var fromUrl = paramValue('sf').toLowerCase();
     var guessed = String(data.storefront || 'cn').toLowerCase();
-    storefrontCode = validCountry(guessed) ? guessed : 'cn';
+    storefrontCode = validCountry(fromUrl) ? fromUrl : (validCountry(guessed) ? guessed : 'cn');
+    var field = document.getElementById('storefront-code');
+    if (field) field.value = storefrontCode;
     var ready = function () {
       musicKitInstance = MusicKit.getInstance();
       signInFeedback('已就绪，点击上方按钮开始登录。', false);
     };
+    // "Music" is the identity the scraped token belongs to; naming the app anything else
+    // asks Apple to authorize a client the token was never issued for.
     var configured = MusicKit.configure({
       developerToken: data.token,
       storefrontId: storefrontCode,
-      app: { name: 'Apple Music Car', build: data.build || '1' }
+      app: { name: 'Music', build: data.build || '1' }
     });
     if (configured && typeof configured.then === 'function') {
       configured.then(ready).catch(function (e) {
@@ -729,6 +750,7 @@ ${if (tokenError) "<div class='notice error' role=alert>令牌验证失败，令
 <label class="token-label" for="storefront-code">Apple ID 所在地区（两位字母）</label>
 <input class="sf-input" id="storefront-code" maxlength=2 autocomplete=off autocapitalize=off spellcheck=false placeholder="cn">
 <button class="btn btn-p" type="button" onclick="retryWithStorefront(this)">用这个地区重试</button>
+<p class="copy-feedback">改完会刷新本页，重新点一次登录即可。</p>
 </div>
 </div>
 

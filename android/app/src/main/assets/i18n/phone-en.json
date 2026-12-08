@@ -112,5 +112,6 @@
   "这个错误通常表示 Apple ID 的所在地区与当前设置不一致，请改下面的地区码后重试。": "This usually means your Apple ID lives in a different country than the current setting. Change the country code below and try again.",
   "Apple ID 所在地区（两位字母）": "Apple ID country code (two letters)",
   "用这个地区重试": "Retry with this country",
-  "地区代码是两位字母，例如 cn、us、jp。": "The country code is two letters, for example cn, us or jp."
+  "地区代码是两位字母，例如 cn、us、jp。": "The country code is two letters, for example cn, us or jp.",
+  "改完会刷新本页，重新点一次登录即可。": "Changing it reloads this page; select sign-in once more afterwards."
 }
