@@ -82,8 +82,16 @@ jobs:
           path: ~/.android/debug.keystore
           key: android-debug-keystore-v1
       - name: Create the debug signing key when the cache is cold
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p "$HOME/.android"
+          # The cache can be evicted after a quiet week; the release keeps a copy so the
+          # certificate stays the same for as long as the release exists.
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            gh release download latest --pattern debug.keystore \
+              --output "$HOME/.android/debug.keystore" 2>/dev/null || rm -f "$HOME/.android/debug.keystore"
+          fi
           if [ ! -f "$HOME/.android/debug.keystore" ]; then
             keytool -genkeypair -v \
               -keystore "$HOME/.android/debug.keystore" \
@@ -111,6 +119,9 @@ jobs:
             gh release create latest --title "Latest build" --notes "$NOTES"
           fi
           gh release upload latest app/build/outputs/apk/debug/app-debug.apk --clobber
+          # Keep the signing key next to the APK so cache eviction cannot rotate the
+          # certificate and make future in-app updates uninstallable.
+          gh release upload latest "$HOME/.android/debug.keystore" --clobber
       - uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
