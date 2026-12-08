@@ -61,8 +61,6 @@ class MusicRepository @Inject constructor(
     private val useProxy get() = serverPrefs.hasPcServer() && serverPrefs.serverReachable && !standalonePrefs.isEnabled()
 
     val authIssue = appleAuth.issue
-    /** The account's real storefront once a token has been verified; "cn" until then. */
-    val storefront: String get() = direct.storefront
     private suspend fun <T> apiCall(block: suspend () -> T): Result<T> =
         runCatching { block() }.onFailure { e ->
             if (e is HttpException && e.code() in listOf(401, 403)) {

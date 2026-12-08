@@ -33,8 +33,6 @@ class InAppWebServer @Inject constructor(
     private val serverPrefs: ServerPreferences,
     private val beatAnalyzer: BeatAnalyzer,
     private val tokenVerifier: com.applemusicktv.data.auth.TokenVerifier,
-    /** Supplies the scraped developer token that MusicKit JS authorizes with. */
-    private val appleClient: AppleDirectClient,
 ) {
     private val logs = ArrayDeque<String>(300)
     private val sseClients = java.util.concurrent.CopyOnWriteArrayList<java.io.OutputStream>()
@@ -235,23 +233,6 @@ class InAppWebServer @Inject constructor(
             when {
                 method == "GET"  && path == "/"            -> send(out, 200, "text/html", html(tokenSaved = query.getQueryParameter("token") == "saved" && prefs.hasMUT(), tokenError = query.getQueryParameter("token") == "invalid", tokenUnavailable = query.getQueryParameter("token") == "unavailable", language = browserLanguage))
                 method == "GET"  && path == "/status"      -> send(out, 200, "application/json", status())
-                // MusicKit JS (the page's "sign in with Apple ID" path) needs the same developer
-                // token the app scrapes. It is public by nature — it ships inside
-                // music.apple.com's own bundle — so serving it here only saves the phone a trip
-                // through Apple's JS. Empty when the scrape failed; the page then says so.
-                method == "GET"  && path == "/dev-token"   -> {
-                    val dev = runBlocking { try { appleClient.getBearer() } catch (_: Exception) { "" } }
-                    if (dev.isEmpty()) addLog("WARN", "MusicKit sign-in: developer token unavailable")
-                    // MusicKit builds the authorization URL from a storefront, and a mismatch
-                    // with the account is exactly what "Storefront Country Code error" means
-                    // after Allow. With a verified token the app already knows the real one;
-                    // before that the device locale is the best guess available.
-                    val country = java.util.Locale.getDefault().country.lowercase()
-                    val guess = if (country.length == 2) country else "cn"
-                    val storefront = if (prefs.hasMUT()) repo.storefront.ifEmpty { guess } else guess
-                    send(out, 200, "application/json",
-                        "{\"token\":\"$dev\",\"build\":\"${com.applemusicktv.BuildConfig.VERSION_NAME}\",\"storefront\":\"$storefront\"}")
-                }
                 method == "GET"  && path == "/logs"        -> send(out, 200, "application/json", logsJson())
                 method == "GET"  && path == "/stream"      -> { handleSse(socket, out); return }
 
@@ -483,9 +464,6 @@ ol{font-size:14px;color:#6e6e73;line-height:1.9;padding-left:18px}code{color:#fa
 .tutorial .web-open-hint{font-size:12px;color:#6e6e73;line-height:1.6;margin-top:8px}
 .copy-feedback{font-size:12px;color:#6e6e73;margin-top:6px}.copy-feedback:empty{display:none}
 .brand-row{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:8px}.brand-row .brand{margin:0}.language-switch{display:inline-flex;align-items:center;gap:6px;color:#fa233b;text-decoration:none;font-size:14px;font-weight:500;line-height:1.6;white-space:nowrap}.language-switch svg{flex:none}.language-switch:active{opacity:.65}
-.badge{display:inline-block;font-size:11px;font-weight:600;color:#fa233b;background:#ffe8eb;border-radius:6px;padding:2px 8px;margin-left:8px;vertical-align:middle;letter-spacing:0}
-.sf-input{width:100%;background:#e8e8ed;border:1.5px solid #d2d2d7;border-radius:8px;color:#1d1d1f;font-family:monospace;font-size:16px;padding:12px;outline:none;margin-bottom:8px}
-.sf-input:focus{border-color:#fa233b}
 </style>
 <script id="bookmark-instruction" type="application/json">${com.applemusicktv.i18n.PhonePage.bookmarkJson(context, language)}</script>
 <script>
@@ -567,168 +545,6 @@ function legacyCopy(text,done,b){
   }catch(e){b.textContent='复制失败';setTimeout(()=>b.textContent='复制',1500);}
 }
 </script>
-<script>
-var musicKitInstance = null;
-var musicKitError = '';
-var storefrontCode = 'cn';
-
-function signInFeedback(text, isError) {
-  var el = document.getElementById('signin-feedback');
-  if (!el) return;
-  el.textContent = text;
-  el.style.color = isError ? '#b22222' : '#6e6e73';
-}
-
-function paramValue(name) {
-  var parts = (location.search || '').replace('?', '').split('&');
-  for (var i = 0; i < parts.length; i++) {
-    var kv = parts[i].split('=');
-    if (kv[0] === name) return decodeURIComponent(kv[1] || '');
-  }
-  return '';
-}
-
-function describeAuthError(e) {
-  if (!e) return '未知错误';
-  if (typeof e === 'string') return e;
-  var bits = [];
-  if (e.name) bits.push(String(e.name));
-  if (e.errorType && e.errorType !== e.name) bits.push(String(e.errorType));
-  if (e.message) bits.push(String(e.message));
-  else if (e.description) bits.push(String(e.description));
-  if (e.errorCode) bits.push('code ' + e.errorCode);
-  else if (e.status) bits.push('status ' + e.status);
-  var dump = '';
-  try { dump = JSON.stringify(e); } catch (x) {}
-  if (dump && dump.length > 2 && dump !== '{}' && bits.join(' ').indexOf(dump) < 0) bits.push(dump);
-  return bits.length ? bits.join(' · ') : String(e);
-}
-
-function validCountry(code) {
-  if (!code || code.length !== 2) return false;
-  for (var i = 0; i < 2; i++) {
-    var c = code.charAt(i);
-    if (c < 'a' || c > 'z') return false;
-  }
-  return true;
-}
-
-function showStorefrontRetry() {
-  var box = document.getElementById('storefront-retry');
-  var field = document.getElementById('storefront-code');
-  if (!box) return;
-  if (field && !field.value) field.value = storefrontCode;
-  box.style.display = 'block';
-}
-
-function submitAppleToken(token) {
-  signInFeedback('已拿到令牌，正在保存到电视…', false);
-  var form = document.createElement('form');
-  form.method = 'POST';
-  form.action = '/set-token';
-  var field = document.createElement('input');
-  field.type = 'hidden';
-  field.name = 'mut';
-  field.value = token;
-  form.appendChild(field);
-  document.body.appendChild(form);
-  form.submit();
-}
-
-function beginAuthorize(button) {
-  if (!musicKitInstance) {
-    signInFeedback(musicKitError || '授权组件还在加载，请稍等两秒再点。', true);
-    return;
-  }
-  var label = button.textContent;
-  button.disabled = true;
-  button.textContent = '正在等待 Apple 授权…';
-  signInFeedback('已打开 Apple 登录窗口，请完成登录并点“允许”。', false);
-  musicKitInstance.authorize().then(function (token) {
-    if (typeof token !== 'string' || token.length < 20) {
-      button.disabled = false;
-      button.textContent = label;
-      signInFeedback('Apple 没有返回令牌，请改用下面的书签方法。', true);
-      return;
-    }
-    submitAppleToken(token);
-  }).catch(function (e) {
-    button.disabled = false;
-    button.textContent = label;
-    var text = describeAuthError(e);
-    signInFeedback('授权失败。原因：' + text, true);
-    if (String(text).toLowerCase().indexOf('storefront') >= 0) showStorefrontRetry();
-  });
-}
-
-function startAppleSignIn(button) {
-  beginAuthorize(button);
-}
-
-function retryWithStorefront(button) {
-  var field = document.getElementById('storefront-code');
-  var code = ((field && field.value) || '').trim().toLowerCase();
-  if (!validCountry(code)) {
-    signInFeedback('地区代码是两位字母，例如 cn、us、jp。', true);
-    return;
-  }
-  // configure() reads storefrontId only once, and assigning it on a live instance does not
-  // reliably reach the authorization URL in every MusicKit build. Reloading with ?sf= makes
-  // the value the one configure() actually starts from.
-  location.href = '?sf=' + encodeURIComponent(code);
-}
-
-function configureMusicKit() {
-  fetch('/dev-token').then(function (response) { return response.json(); }).then(function (data) {
-    if (!data || !data.token) {
-      musicKitError = '电视端暂时取不到开发者令牌，请稍后刷新重试。';
-      signInFeedback(musicKitError, true);
-      return;
-    }
-    var fromUrl = paramValue('sf').toLowerCase();
-    var guessed = String(data.storefront || 'cn').toLowerCase();
-    storefrontCode = validCountry(fromUrl) ? fromUrl : (validCountry(guessed) ? guessed : 'cn');
-    var field = document.getElementById('storefront-code');
-    if (field) field.value = storefrontCode;
-    var ready = function () {
-      musicKitInstance = MusicKit.getInstance();
-      signInFeedback('已就绪，点击上方按钮开始登录。', false);
-    };
-    // "Music" is the identity the scraped token belongs to; naming the app anything else
-    // asks Apple to authorize a client the token was never issued for.
-    var configured = MusicKit.configure({
-      developerToken: data.token,
-      storefrontId: storefrontCode,
-      app: { name: 'Music', build: data.build || '1' }
-    });
-    if (configured && typeof configured.then === 'function') {
-      configured.then(ready).catch(function (e) {
-        musicKitError = '初始化失败。原因：' + describeAuthError(e);
-        signInFeedback(musicKitError, true);
-      });
-    } else {
-      ready();
-    }
-  }).catch(function (e) {
-    musicKitError = '初始化失败。原因：' + describeAuthError(e);
-    signInFeedback(musicKitError, true);
-  });
-}
-
-document.addEventListener('musickitloaded', configureMusicKit);
-
-(function loadMusicKit() {
-  var script = document.createElement('script');
-  script.src = 'https://js-cdn.music.apple.com/musickit/v3/musickit.js';
-  script.crossOrigin = 'anonymous';
-  script.async = true;
-  script.onerror = function () {
-    musicKitError = '授权组件加载失败，请确认手机能访问外网后刷新本页。';
-    signInFeedback(musicKitError, true);
-  };
-  document.head.appendChild(script);
-})();
-</script>
 </head><body>
 <header class="brand-row"><p class="brand">Apple Music</p><a class="language-switch" href="?lang=${if (language == "zh") "en" else "zh"}" lang="${if (language == "zh") "en" else "zh"}" aria-label="${if (language == "zh") "Switch to English" else "切换为中文"}"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true"><path d="M3 6h13m0 0-3-3m3 3-3 3M17 14H4m0 0 3-3m-3 3 3 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${if (language == "zh") "English" else "中文"}</span></a></header>
 <h1>登录你的音乐</h1>
@@ -738,20 +554,6 @@ ${if (tokenUnavailable) "<div class='notice error' role=alert>暂时无法连接
 ${if (tokenError) "<div class='notice error' role=alert>令牌验证失败，令牌未保存，请重新复制完整的用户个人令牌。</div>" else ""}
 <div id=status aria-live=polite>
 <div class=row><div class="dot ${if(has)"dot-g" else "dot-r"}"></div><div class=label>${if(has)"已配置用户个人令牌" else "等待配置用户个人令牌"}</div></div>
-</div>
-
-<div class=card>
-<h2>通过 Apple ID 登录 <span class=badge>实验功能</span></h2>
-<p class=help>在 Apple 官方页面完成登录与授权，成功后令牌会自动保存，无需书签。若失败，请使用下面的书签方法。</p>
-<button class="btn btn-p" id="apple-signin" type="button" onclick="startAppleSignIn(this)">使用 Apple ID 登录</button>
-<p class="copy-feedback" id="signin-feedback" role=status aria-live=polite>正在准备登录组件…</p>
-<div id="storefront-retry" style="display:none">
-<p class=help>这个错误通常表示 Apple ID 的所在地区与当前设置不一致，请改下面的地区码后重试。</p>
-<label class="token-label" for="storefront-code">Apple ID 所在地区（两位字母）</label>
-<input class="sf-input" id="storefront-code" maxlength=2 autocomplete=off autocapitalize=off spellcheck=false placeholder="cn">
-<button class="btn btn-p" type="button" onclick="retryWithStorefront(this)">用这个地区重试</button>
-<p class="copy-feedback">改完会刷新本页，重新点一次登录即可。</p>
-</div>
 </div>
 
 <details class="card tutorial">
