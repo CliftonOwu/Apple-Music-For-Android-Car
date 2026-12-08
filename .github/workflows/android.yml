@@ -108,16 +108,21 @@ jobs:
             -alias androiddebugkey | grep -i 'SHA1\|SHA-256' || true
       - name: Assemble the release APK
         run: ./gradlew :app:assembleRelease --no-daemon
+      # The file name is the metadata channel. The release body is only a changelog for
+      # humans, and prose can be edited or shortened at any time; a name that the app parses
+      # is a contract between this step and GitHubUpdates.
       - name: Give the APK its release name
         id: apk
         run: |
           VERSION_NAME=$(sed -n 's/^versionName=//p' release-version.properties)
-          APK="Apple_Music_Car_${VERSION_NAME}.apk"
+          VERSION_CODE=$(sed -n 's/^versionCode=//p' release-version.properties)
+          APK="Apple_Music_Car_${VERSION_NAME}_${VERSION_CODE}.apk"
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk "dist/$APK"
           ls -l dist/
           echo "name=$APK" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
       # The app reads one fixed tag and takes the version metadata out of the body, because a
       # fixed tag cannot carry a version number on its own, plus a human changelog above it.
       - name: Publish the "latest" release
@@ -126,25 +131,17 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APK_NAME: ${{ steps.apk.outputs.name }}
           VERSION_NAME: ${{ steps.apk.outputs.version }}
+          VERSION_CODE: ${{ steps.apk.outputs.code }}
         run: |
-          python3 - <<'PY' > dist/body.md
-          import io, json, os
-          notes = io.open('release-notes.md', encoding='utf-8').read().strip()
-          name = os.environ['VERSION_NAME']
-          code = int(open('release-version.properties').read().split('versionCode=')[1].split()[0])
-          print(f"## Apple Music Car {name} ({code})\n")
-          print(notes)
-          print("\n<!-- amtv-meta")
-          print(json.dumps({"versionName": name, "versionCode": code, "minSdk": 23,
-                            "notes": notes[:2000]}, ensure_ascii=False))
-          print("-->")
-          PY
+          # A notice is public, so the changelog that actually shipped is checkable without
+          # admin rights on the run.
+          echo "::notice title=Release notes::$(grep -c '^- ' release-notes.md) bullets, $(wc -c < release-notes.md) bytes"
           # Recreate instead of editing: a stale APK (or an old asset) must not linger next to
           # the new one, and the download URL has to be exactly one unambiguous file.
           gh release delete latest --yes --cleanup-tag 2>/dev/null || true
           gh release create latest "dist/$APK_NAME" \
-            --title "Apple Music Car $VERSION_NAME" \
-            --notes-file dist/body.md
+            --title "Apple Music Car $VERSION_NAME ($VERSION_CODE)" \
+            --notes-file release-notes.md
       - uses: actions/upload-artifact@v4
         with:
           name: apple-music-car-apk

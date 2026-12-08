@@ -11,7 +11,14 @@ import org.json.JSONObject
 /** This fork's update channel: CI rewrites one "latest" release on every build. */
 internal const val UPDATE_REPO = "CliftonOwu/Apple-Music-For-Android-Car"
 
-/** Marks the machine-readable half of a release body. */
+/**
+ * The asset is `Apple_Music_Car_<versionName>_<versionCode>.apk`. The name is the metadata
+ * channel on purpose: the release body is prose for humans and can be edited or shortened at
+ * any time, while a name the build writes can be checked byte for byte.
+ */
+private val APK_NAME = Regex("""^Apple_Music_Car_(.+)_(\d+)\.apk$""")
+
+/** Marks the machine-readable half of a release body, as published before the name carried it. */
 private const val META_START = "<!-- amtv-meta"
 private const val META_END = "-->"
 
@@ -20,8 +27,8 @@ private const val META_END = "-->"
  *
  * The upstream app ships a hand-maintained `update.json` next to the APK. Here the APK is
  * built by CI, so the least error-prone arrangement is to let the build describe itself:
- * every run rewrites a single `latest` release whose body carries both a human changelog
- * and one metadata block, and whose APK is the only `.apk` asset.
+ * every run rewrites a single `latest` release whose only asset is the APK, and the version
+ * lives in that asset's file name. The whole body is handed to the user as the changelog.
  *
  * GitHub answers release downloads with a redirect to objects.githubusercontent.com. The
  * shared [updateHttpClient] pins updates to one host and refuses redirects, which is right
@@ -54,47 +61,54 @@ class GitHubUpdates(
 
     internal fun parse(raw: String): UpdateInfo {
         val release = JSONObject(raw)
-        val body = release.optString("body", "").ifBlank { throw IOException("Release has no metadata") }
-        val meta = metadata(body)
+        val notes = release.optString("body", "").take(3000)
         val assets = release.optJSONArray("assets") ?: throw IOException("Release has no assets")
         var url = ""
         var size = 0L
+        var version = ""
+        var code = 0
         for (i in 0 until assets.length()) {
             val asset = assets.getJSONObject(i)
-            // The asset is named after the version (Apple_Music_Car_3.0-V91.apk), so the
-            // name changes every release; the extension is what identifies it.
-            if (asset.optString("name").endsWith(".apk", ignoreCase = true)) {
-                url = asset.optString("browser_download_url")
-                size = asset.optLong("size")
+            val name = asset.optString("name")
+            val match = APK_NAME.find(name) ?: continue
+            url = asset.optString("browser_download_url")
+            size = asset.optLong("size")
+            version = match.groupValues[1]
+            code = match.groupValues[2].toIntOrNull() ?: 0
+        }
+        var minSdk = 23
+        if (version.isEmpty()) {
+            // A release published before the name carried the version. Read the metadata out
+            // of the body instead, so an older channel keeps working.
+            val meta = legacyMetadata(release.optString("body", ""))
+                ?: throw IOException("Release has no versioned APK")
+            version = meta.optString("versionName")
+            code = meta.optInt("versionCode")
+            minSdk = meta.optInt("minSdk", 23)
+            for (i in 0 until assets.length()) {
+                val asset = assets.getJSONObject(i)
+                if (asset.optString("name").endsWith(".apk", ignoreCase = true)) {
+                    url = asset.optString("browser_download_url")
+                    size = asset.optLong("size")
+                }
             }
         }
+        require(version.length in 1..64 && code > 0) { "Invalid release metadata" }
+        require(minSdk in 1..100) { "Invalid minSdk" }
         require(url.startsWith("https://github.com/$UPDATE_REPO/releases/download/")) { "Unexpected APK URL" }
         require(size in 1..150_000_000) { "Unexpected APK size" }
-        val version = meta.optString("versionName")
-        val code = meta.optInt("versionCode")
-        require(version.length in 1..64 && code > 0) { "Invalid release metadata" }
-        val minSdk = meta.optInt("minSdk", 23)
-        require(minSdk in 1..100) { "Invalid minSdk" }
         // No checksum is published; the APK's own signature, package name and version are
         // verified against the installed copy before anything is installed, which is the
         // part that actually matters.
-        return UpdateInfo(version, code, url, size, "", minSdk, meta.optString("notes", "").take(3000))
+        return UpdateInfo(version, code, url, size, "", minSdk, notes.trim())
     }
 
-    /**
-     * Release bodies carry a changelog for humans with the JSON tucked into an HTML comment,
-     * because the release page must stay readable. A body that is pure JSON is still accepted
-     * — that is what earlier builds published, and an older client may be pointed at it.
-     */
-    private fun metadata(body: String): JSONObject {
+    private fun legacyMetadata(body: String): JSONObject? {
         val start = body.indexOf(META_START)
-        if (start >= 0) {
+        val json = if (start >= 0) {
             val end = body.indexOf(META_END, start + META_START.length)
-            if (end > start) {
-                val json = body.substring(start + META_START.length, end).trim()
-                runCatching { return JSONObject(json) }
-            }
-        }
-        return JSONObject(body)
+            if (end > start) body.substring(start + META_START.length, end).trim() else body
+        } else body
+        return runCatching { JSONObject(json) }.getOrNull()
     }
 }
