@@ -57,6 +57,12 @@ jobs:
 
   # Installable APK. Deliberately not `needs: test`: a flaky unit test (Robolectric
   # occasionally fails to reach Maven Central) must not cost you a build.
+  #
+  # This builds the RELEASE variant, not debug. A debug build is `debuggable=true`, keeps
+  # every Compose runtime check and skips R8 entirely, which is a large part of why the
+  # shelves felt heavy: the same UI does measurably more work per frame. The release
+  # variant is signed with the same key (build.gradle.kts points release at the debug
+  # signing config), so in-app updates keep validating against the installed certificate.
   build:
     runs-on: ubuntu-latest
     permissions:
@@ -73,24 +79,23 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: chmod +x ./gradlew
       # In-app updates compare the downloaded APK's certificate with the installed one, so
-      # every build has to be signed with the *same* debug key. Gradle would otherwise mint a
-      # fresh key on each runner, which makes every update uninstallable. The cache pins it;
-      # the fallback only runs on the very first build (or if the cache is ever evicted).
-      - name: Restore the debug signing key
+      # every build must be signed with the same key. The cache pins it across runs.
+      - name: Restore the signing key
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
-          key: android-debug-keystore-v1
-      - name: Create the debug signing key when the cache is cold
+          key: android-signing-keystore-v2
+      # The key is never published. A repo secret pins it permanently; the cache alone would
+      # rotate it after an eviction, and a rotated certificate makes every future in-app
+      # update fail to install. Without the secret the build still works, it just cannot
+      # survive the cache being dropped.
+      - name: Install the signing key
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
           mkdir -p "$HOME/.android"
-          # The cache can be evicted after a quiet week; the release keeps a copy so the
-          # certificate stays the same for as long as the release exists.
-          if [ ! -f "$HOME/.android/debug.keystore" ]; then
-            gh release download latest --pattern debug.keystore \
-              --output "$HOME/.android/debug.keystore" 2>/dev/null || rm -f "$HOME/.android/debug.keystore"
+          if [ ! -f "$HOME/.android/debug.keystore" ] && [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
           fi
           if [ ! -f "$HOME/.android/debug.keystore" ]; then
             keytool -genkeypair -v \
@@ -99,32 +104,50 @@ jobs:
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
-      - name: Assemble debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon
-      - name: Show APK
-        run: ls -l app/build/outputs/apk/debug/
-      # The app checks a single "latest" release and reads its metadata from the body, since
-      # a fixed tag cannot carry a version number on its own.
-      - name: Publish the APK to the "latest" release
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android \
+            -alias androiddebugkey | grep -i 'SHA1\|SHA-256' || true
+      - name: Assemble the release APK
+        run: ./gradlew :app:assembleRelease --no-daemon
+      - name: Give the APK its release name
+        id: apk
+        run: |
+          VERSION_NAME=$(sed -n 's/^versionName=//p' release-version.properties)
+          APK="Apple_Music_Car_${VERSION_NAME}.apk"
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/$APK"
+          ls -l dist/
+          echo "name=$APK" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+      # The app reads one fixed tag and takes the version metadata out of the body, because a
+      # fixed tag cannot carry a version number on its own, plus a human changelog above it.
+      - name: Publish the "latest" release
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APK_NAME: ${{ steps.apk.outputs.name }}
+          VERSION_NAME: ${{ steps.apk.outputs.version }}
         run: |
-          VERSION_NAME=$(sed -n 's/^versionName=//p' release-version.properties)
-          VERSION_CODE=$(sed -n 's/^versionCode=//p' release-version.properties)
-          NOTES=$(python3 -c 'import json,sys; print(json.dumps({"versionName": sys.argv[1], "versionCode": int(sys.argv[2]), "minSdk": 23}))' "$VERSION_NAME" "$VERSION_CODE")
-          if gh release view latest >/dev/null 2>&1; then
-            gh release edit latest --notes "$NOTES"
-          else
-            gh release create latest --title "Latest build" --notes "$NOTES"
-          fi
-          gh release upload latest app/build/outputs/apk/debug/app-debug.apk --clobber
-          # Keep the signing key next to the APK so cache eviction cannot rotate the
-          # certificate and make future in-app updates uninstallable.
-          gh release upload latest "$HOME/.android/debug.keystore" --clobber
+          python3 - <<'PY' > dist/body.md
+          import io, json, os
+          notes = io.open('release-notes.md', encoding='utf-8').read().strip()
+          name = os.environ['VERSION_NAME']
+          code = int(open('release-version.properties').read().split('versionCode=')[1].split()[0])
+          print(f"## Apple Music Car {name} ({code})\n")
+          print(notes)
+          print("\n<!-- amtv-meta")
+          print(json.dumps({"versionName": name, "versionCode": code, "minSdk": 23,
+                            "notes": notes[:2000]}, ensure_ascii=False))
+          print("-->")
+          PY
+          # Recreate instead of editing: a stale APK (or an old asset) must not linger next to
+          # the new one, and the download URL has to be exactly one unambiguous file.
+          gh release delete latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create latest "dist/$APK_NAME" \
+            --title "Apple Music Car $VERSION_NAME" \
+            --notes-file dist/body.md
       - uses: actions/upload-artifact@v4
         with:
-          name: app-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          name: apple-music-car-apk
+          path: android/dist/*.apk
           retention-days: 30
           if-no-files-found: error

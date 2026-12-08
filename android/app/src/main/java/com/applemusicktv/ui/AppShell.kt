@@ -389,7 +389,11 @@ fun AppShell(modifier: Modifier = Modifier, onStartupReady: () -> Unit = {}) {
             if (!isOnNowPlaying) return@pointerInput
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                navVm.notePlayerInteraction()
+                // Only extend chrome that is already up. Reporting a bare touch as an
+                // interaction used to wake the whole chrome from the player's own gate — the
+                // lyric column is the one place that owns its taps, and a tap there flashed
+                // the transport and the header in and out again.
+                if (navVm.playerChromeVisible.value) navVm.notePlayerInteraction()
             }
         }) {
         NavHost(

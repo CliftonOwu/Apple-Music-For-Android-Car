@@ -15,19 +15,24 @@ private class ReturnListScope(
     private val path: List<ReturnStep>, private val state: LazyListState,
 ) : LazyListScope by delegate {
     private val keys=mutableListOf<String>()
-    private fun update() { page?.lists?.set(id,ReturnList(keys.toList(),
+    /**
+     * Publish the final key list once, after the whole DSL has run. Doing it per item made
+     * every list O(n^2) — a 100-tile grid copied the growing key list 100 times, on every
+     * recomposition of the screen, which is exactly when scrolling needs the frame budget.
+     */
+    fun publish() { page?.lists?.set(id,ReturnList(keys.toList(),
         { state.layoutInfo.visibleItemsInfo.map {it.index}.toSet() },
         {state.scrollToItem(it)},
         {state.requestScrollToItem(it)},
         {state.firstVisibleItemIndex==0 && state.firstVisibleItemScrollOffset==0})) }
     override fun item(key: Any?, contentType: Any?, content: @Composable LazyItemScope.() -> Unit) {
-        val index=keys.size;val identity=itemIdentity(key,index);keys+=identity;update()
+        val index=keys.size;val identity=itemIdentity(key,index);keys+=identity
         delegate.item(key,contentType) {
             CompositionLocalProvider(LocalReturnPath provides this@ReturnListScope.path+ReturnStep(this@ReturnListScope.id,identity,index)) { content() }
         }
     }
     override fun items(count: Int, key: ((Int) -> Any)?, contentType: (Int) -> Any?, itemContent: @Composable LazyItemScope.(Int) -> Unit) {
-        val start=keys.size;val identities=(0 until count).map { itemIdentity(key?.invoke(it),start+it) };keys+=identities;update()
+        val start=keys.size;val identities=(0 until count).map { itemIdentity(key?.invoke(it),start+it) };keys+=identities
         delegate.items(count,key,contentType) { index ->
             CompositionLocalProvider(LocalReturnPath provides this@ReturnListScope.path+ReturnStep(this@ReturnListScope.id,identities[index],start+index)) { itemContent(index) }
         }
@@ -45,7 +50,9 @@ internal fun ReturnLazyColumn(
     val page=LocalReturnPage.current;val path=LocalReturnPath.current;val id=currentCompositeKeyHash
     DisposableEffect(page,id) { onDispose {page?.lists?.remove(id)} }
     LazyColumn(modifier,state,contentPadding,reverseLayout,verticalArrangement,horizontalAlignment,userScrollEnabled=userScrollEnabled) {
-        ReturnListScope(this,page,id,path,state).content()
+        val scope=ReturnListScope(this,page,id,path,state)
+        scope.content()
+        scope.publish()
     }
 }
 @Composable
@@ -59,7 +66,9 @@ internal fun ReturnLazyRow(
     val page=LocalReturnPage.current;val path=LocalReturnPath.current;val id=currentCompositeKeyHash
     DisposableEffect(page,id) { onDispose {page?.lists?.remove(id)} }
     LazyRow(modifier,state,contentPadding,reverseLayout,horizontalArrangement,verticalAlignment,userScrollEnabled=userScrollEnabled) {
-        ReturnListScope(this,page,id,path,state).content()
+        val scope=ReturnListScope(this,page,id,path,state)
+        scope.content()
+        scope.publish()
     }
 }
 internal class ReturnGridScope(
@@ -67,17 +76,17 @@ internal class ReturnGridScope(
     private val path: List<ReturnStep>, private val state: LazyGridState,
 ) {
     private val keys=mutableListOf<String>()
-    private fun update() { page?.lists?.set(id,ReturnList(keys.toList(),
+    fun publish() { page?.lists?.set(id,ReturnList(keys.toList(),
         {state.layoutInfo.visibleItemsInfo.map {it.index}.toSet()},
         {state.scrollToItem(it)},
         {state.requestScrollToItem(it)},
         {state.firstVisibleItemIndex==0 && state.firstVisibleItemScrollOffset==0})) }
     fun item(key: Any? = null, span: (LazyGridItemSpanScope.() -> GridItemSpan)? = null, contentType: Any? = null, content: @Composable LazyGridItemScope.() -> Unit) {
-        val index=keys.size;val identity=itemIdentity(key,index);keys+=identity;update()
+        val index=keys.size;val identity=itemIdentity(key,index);keys+=identity
         delegate.item(key,span,contentType) { CompositionLocalProvider(LocalReturnPath provides this@ReturnGridScope.path+ReturnStep(this@ReturnGridScope.id,identity,index)) { content() } }
     }
     fun items(count: Int,key: ((Int) -> Any)? = null,span: (LazyGridItemSpanScope.(Int) -> GridItemSpan)? = null,contentType: (Int) -> Any? = { null },itemContent: @Composable LazyGridItemScope.(Int) -> Unit) {
-        val start=keys.size;val identities=(0 until count).map {itemIdentity(key?.invoke(it),start+it)};keys+=identities;update()
+        val start=keys.size;val identities=(0 until count).map {itemIdentity(key?.invoke(it),start+it)};keys+=identities
         delegate.items(count,key,span,contentType) { index -> CompositionLocalProvider(LocalReturnPath provides this@ReturnGridScope.path+ReturnStep(this@ReturnGridScope.id,identities[index],start+index)) { itemContent(index) } }
     }
 }
@@ -92,7 +101,9 @@ internal fun ReturnLazyVerticalGrid(
     val page=LocalReturnPage.current;val path=LocalReturnPath.current;val id=currentCompositeKeyHash
     DisposableEffect(page,id) { onDispose {page?.lists?.remove(id)} }
     LazyVerticalGrid(columns,modifier,state,contentPadding,reverseLayout,verticalArrangement,horizontalArrangement,userScrollEnabled=userScrollEnabled) {
-        ReturnGridScope(this,page,id,path,state).content()
+        val scope=ReturnGridScope(this,page,id,path,state)
+        scope.content()
+        scope.publish()
     }
 }
 

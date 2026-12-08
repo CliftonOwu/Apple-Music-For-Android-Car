@@ -1,3 +1,14 @@
+# Crash reports and the in-app log read stack traces; keep line numbers so a renamed
+# class still points at a useful place.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+
+# Verbose logging is pure cost in a shipped build (string building on hot paths).
+-assumenosideeffects class android.util.Log {
+    public static *** v(...);
+    public static *** d(...);
+}
+
 # Moshi reflective models persisted in existing queues and content caches.
 # Generated DTO adapters and Retrofit use the libraries' bundled consumer rules.
 -keep class com.applemusicktv.data.model.** { *; }
