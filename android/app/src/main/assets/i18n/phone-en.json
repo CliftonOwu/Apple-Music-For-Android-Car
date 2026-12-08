@@ -108,5 +108,9 @@
   "初始化失败。原因：": "Setup failed. Reason: ",
   "授权组件加载失败，请确认手机能访问外网后刷新本页。": "The sign-in component failed to load. Check that this phone has internet access, then reload.",
   "未知错误": "Unknown error",
-  "正在准备登录组件…": "Preparing the sign-in component…"
+  "正在准备登录组件…": "Preparing the sign-in component…",
+  "这个错误通常表示 Apple ID 的所在地区与当前设置不一致，请改下面的地区码后重试。": "This usually means your Apple ID lives in a different country than the current setting. Change the country code below and try again.",
+  "Apple ID 所在地区（两位字母）": "Apple ID country code (two letters)",
+  "用这个地区重试": "Retry with this country",
+  "地区代码是两位字母，例如 cn、us、jp。": "The country code is two letters, for example cn, us or jp."
 }

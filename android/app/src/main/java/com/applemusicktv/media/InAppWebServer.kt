@@ -242,8 +242,13 @@ class InAppWebServer @Inject constructor(
                 method == "GET"  && path == "/dev-token"   -> {
                     val dev = runBlocking { try { appleClient.getBearer() } catch (_: Exception) { "" } }
                     if (dev.isEmpty()) addLog("WARN", "MusicKit sign-in: developer token unavailable")
+                    // MusicKit builds the authorization URL from a storefront, and a mismatch
+                    // with the account is exactly what "Storefront Country Code error" means
+                    // after Allow. Before a token exists the device locale is the best guess.
+                    val country = java.util.Locale.getDefault().country.lowercase()
+                    val storefront = if (country.length == 2) country else "cn"
                     send(out, 200, "application/json",
-                        "{\"token\":\"$dev\",\"build\":\"${com.applemusicktv.BuildConfig.VERSION_NAME}\"}")
+                        "{\"token\":\"$dev\",\"build\":\"${com.applemusicktv.BuildConfig.VERSION_NAME}\",\"storefront\":\"$storefront\"}")
                 }
                 method == "GET"  && path == "/logs"        -> send(out, 200, "application/json", logsJson())
                 method == "GET"  && path == "/stream"      -> { handleSse(socket, out); return }
@@ -477,6 +482,8 @@ ol{font-size:14px;color:#6e6e73;line-height:1.9;padding-left:18px}code{color:#fa
 .copy-feedback{font-size:12px;color:#6e6e73;margin-top:6px}.copy-feedback:empty{display:none}
 .brand-row{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:8px}.brand-row .brand{margin:0}.language-switch{display:inline-flex;align-items:center;gap:6px;color:#fa233b;text-decoration:none;font-size:14px;font-weight:500;line-height:1.6;white-space:nowrap}.language-switch svg{flex:none}.language-switch:active{opacity:.65}
 .badge{display:inline-block;font-size:11px;font-weight:600;color:#fa233b;background:#ffe8eb;border-radius:6px;padding:2px 8px;margin-left:8px;vertical-align:middle;letter-spacing:0}
+.sf-input{width:100%;background:#e8e8ed;border:1.5px solid #d2d2d7;border-radius:8px;color:#1d1d1f;font-family:monospace;font-size:16px;padding:12px;outline:none;margin-bottom:8px}
+.sf-input:focus{border-color:#fa233b}
 </style>
 <script id="bookmark-instruction" type="application/json">${com.applemusicktv.i18n.PhonePage.bookmarkJson(context, language)}</script>
 <script>
@@ -561,6 +568,7 @@ function legacyCopy(text,done,b){
 <script>
 var musicKitInstance = null;
 var musicKitError = '';
+var storefrontCode = 'cn';
 
 function signInFeedback(text, isError) {
   var el = document.getElementById('signin-feedback');
@@ -579,6 +587,23 @@ function describeAuthError(e) {
   return (text || String(e)) + (code ? ' ' + code : '');
 }
 
+function validCountry(code) {
+  if (!code || code.length !== 2) return false;
+  for (var i = 0; i < 2; i++) {
+    var c = code.charAt(i);
+    if (c < 'a' || c > 'z') return false;
+  }
+  return true;
+}
+
+function showStorefrontRetry() {
+  var box = document.getElementById('storefront-retry');
+  var field = document.getElementById('storefront-code');
+  if (!box) return;
+  if (field && !field.value) field.value = storefrontCode;
+  box.style.display = 'block';
+}
+
 function submitAppleToken(token) {
   signInFeedback('已拿到令牌，正在保存到电视…', false);
   var form = document.createElement('form');
@@ -593,28 +618,48 @@ function submitAppleToken(token) {
   form.submit();
 }
 
-function startAppleSignIn(button) {
+function beginAuthorize(button) {
   if (!musicKitInstance) {
     signInFeedback(musicKitError || '授权组件还在加载，请稍等两秒再点。', true);
     return;
   }
-  // authorize() must start from the tap itself: Safari drops popups opened after an await.
+  var label = button.textContent;
   button.disabled = true;
   button.textContent = '正在等待 Apple 授权…';
   signInFeedback('已打开 Apple 登录窗口，请完成登录并点“允许”。', false);
   musicKitInstance.authorize().then(function (token) {
     if (typeof token !== 'string' || token.length < 20) {
       button.disabled = false;
-      button.textContent = '使用 Apple ID 登录';
+      button.textContent = label;
       signInFeedback('Apple 没有返回令牌，请改用下面的书签方法。', true);
       return;
     }
     submitAppleToken(token);
   }).catch(function (e) {
     button.disabled = false;
-    button.textContent = '使用 Apple ID 登录';
-    signInFeedback('授权失败。原因：' + describeAuthError(e), true);
+    button.textContent = label;
+    var text = describeAuthError(e);
+    signInFeedback('授权失败。原因：' + text, true);
+    if (String(text).toLowerCase().indexOf('storefront') >= 0) showStorefrontRetry();
   });
+}
+
+function startAppleSignIn(button) {
+  beginAuthorize(button);
+}
+
+function retryWithStorefront(button) {
+  var field = document.getElementById('storefront-code');
+  var code = ((field && field.value) || '').trim().toLowerCase();
+  if (!validCountry(code)) {
+    signInFeedback('地区代码是两位字母，例如 cn、us、jp。', true);
+    return;
+  }
+  storefrontCode = code;
+  if (musicKitInstance) {
+    try { musicKitInstance.storefrontId = code; } catch (e) {}
+  }
+  beginAuthorize(button);
 }
 
 function configureMusicKit() {
@@ -624,12 +669,15 @@ function configureMusicKit() {
       signInFeedback(musicKitError, true);
       return;
     }
+    var guessed = String(data.storefront || 'cn').toLowerCase();
+    storefrontCode = validCountry(guessed) ? guessed : 'cn';
     var ready = function () {
       musicKitInstance = MusicKit.getInstance();
       signInFeedback('已就绪，点击上方按钮开始登录。', false);
     };
     var configured = MusicKit.configure({
       developerToken: data.token,
+      storefrontId: storefrontCode,
       app: { name: 'Apple Music Car', build: data.build || '1' }
     });
     if (configured && typeof configured.then === 'function') {
@@ -676,6 +724,12 @@ ${if (tokenError) "<div class='notice error' role=alert>令牌验证失败，令
 <p class=help>在 Apple 官方页面完成登录与授权，成功后令牌会自动保存，无需书签。若失败，请使用下面的书签方法。</p>
 <button class="btn btn-p" id="apple-signin" type="button" onclick="startAppleSignIn(this)">使用 Apple ID 登录</button>
 <p class="copy-feedback" id="signin-feedback" role=status aria-live=polite>正在准备登录组件…</p>
+<div id="storefront-retry" style="display:none">
+<p class=help>这个错误通常表示 Apple ID 的所在地区与当前设置不一致，请改下面的地区码后重试。</p>
+<label class="token-label" for="storefront-code">Apple ID 所在地区（两位字母）</label>
+<input class="sf-input" id="storefront-code" maxlength=2 autocomplete=off autocapitalize=off spellcheck=false placeholder="cn">
+<button class="btn btn-p" type="button" onclick="retryWithStorefront(this)">用这个地区重试</button>
+</div>
 </div>
 
 <details class="card tutorial">
