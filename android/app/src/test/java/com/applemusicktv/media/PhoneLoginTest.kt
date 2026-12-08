@@ -28,7 +28,7 @@ class PhoneLoginTest {
                     token.startsWith("replacement-") || token.startsWith("phone-") -> com.applemusicktv.data.auth.TokenVerification.Valid
                     else -> com.applemusicktv.data.auth.TokenVerification.Invalid
                 }
-            })
+            }, AppleDirectClient())
     }
 
     @Test fun tutorialPrecedesFormAndAllAdvancedControlsAreCollapsed() {

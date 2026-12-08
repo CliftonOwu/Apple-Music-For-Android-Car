@@ -38,7 +38,7 @@ class PhoneServerIntegrationTest {
         val unsafe = type.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
         val repo = type.getMethod("allocateInstance", Class::class.java).invoke(unsafe, MusicRepository::class.java) as MusicRepository
         return InAppWebServer(context, MutPreferences(context), repo, LyricsOffsetPreferences(context),
-            CrossfadePreferences(context), StandalonePreferences(context), ServerPreferences(context), BeatAnalyzer(), verifier)
+            CrossfadePreferences(context), StandalonePreferences(context), ServerPreferences(context), BeatAnalyzer(), verifier, AppleDirectClient())
     }
 
     private fun awaitReady(server: InAppWebServer) = runBlocking {

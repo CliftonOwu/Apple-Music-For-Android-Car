@@ -92,5 +92,21 @@
   "网络活动": "Network Activity",
   "应用日志": "App Log",
   "No logs yet.": "No logs yet.",
-  "No requests yet.": "No requests yet."
+  "No requests yet.": "No requests yet.",
+  "通过 Apple ID 登录": "Sign in with Apple ID",
+  "实验功能": "Beta",
+  "在 Apple 官方页面完成登录与授权，成功后令牌会自动保存，无需书签。若失败，请使用下面的书签方法。": "Sign in and authorize on Apple's own page. The token is saved automatically, so no bookmark is needed. If it fails, use the bookmark method below.",
+  "使用 Apple ID 登录": "Sign in with Apple ID",
+  "正在等待 Apple 授权…": "Waiting for Apple authorization…",
+  "已打开 Apple 登录窗口，请完成登录并点“允许”。": "The Apple sign-in window is open. Finish signing in and select Allow.",
+  "已拿到令牌，正在保存到电视…": "Token received. Saving it to the TV…",
+  "Apple 没有返回令牌，请改用下面的书签方法。": "Apple did not return a token. Use the bookmark method below instead.",
+  "授权失败。原因：": "Authorization failed. Reason: ",
+  "授权组件还在加载，请稍等两秒再点。": "The sign-in component is still loading. Wait a moment and try again.",
+  "电视端暂时取不到开发者令牌，请稍后刷新重试。": "The TV could not fetch a developer token yet. Reload in a moment.",
+  "已就绪，点击上方按钮开始登录。": "Ready. Select the button above to sign in.",
+  "初始化失败。原因：": "Setup failed. Reason: ",
+  "授权组件加载失败，请确认手机能访问外网后刷新本页。": "The sign-in component failed to load. Check that this phone has internet access, then reload.",
+  "未知错误": "Unknown error",
+  "正在准备登录组件…": "Preparing the sign-in component…"
 }
