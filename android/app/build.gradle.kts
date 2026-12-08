@@ -1,3 +1,4 @@
+import java.security.KeyStore
 import java.util.Properties
 
 plugins {
@@ -43,10 +44,9 @@ val pinnedKeystorePassword = System.getenv("AMTV_KEYSTORE_PASSWORD") ?: "android
 val pinnedKeystoreKey: Pair<String, String>? = pinnedKeystoreFile.takeIf { it.isFile }?.let { file ->
     listOf("PKCS12", "JKS").firstNotNullOfOrNull { type ->
         runCatching {
-            val store = java.security.KeyStore.getInstance(type).apply {
-                file.inputStream().use { load(it, pinnedKeystorePassword.toCharArray()) }
-            }
-            store.aliases().toList().firstOrNull()?.let { alias -> type to alias }
+            val store = KeyStore.getInstance(type)
+            file.inputStream().use { input -> store.load(input, pinnedKeystorePassword.toCharArray()) }
+            store.aliases().toList().firstOrNull()?.let { alias: String -> type to alias }
         }.getOrNull()
     }
 }
