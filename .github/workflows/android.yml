@@ -78,36 +78,47 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
       - run: chmod +x ./gradlew
-      # In-app updates compare the downloaded APK's certificate with the installed one, so
-      # every build must be signed with the same key. The cache pins it across runs.
+      # In-app updates compare the downloaded APK's certificate with the installed app's, so
+      # every build must carry the same one. The key lives in ANDROID_KEYSTORE_B64; the cache
+      # is only a fast path. A fresh key is never generated here: that is exactly how the
+      # certificate got rotated before, which made the download reach 100% and then fail with
+      # INSTALL_FAILED_UPDATE_INCOMPATIBLE.
       - name: Restore the signing key
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: android-signing-keystore-v2
-      # The key is never published. A repo secret pins it permanently; the cache alone would
-      # rotate it after an eviction, and a rotated certificate makes every future in-app
-      # update fail to install. Without the secret the build still works, it just cannot
-      # survive the cache being dropped.
+          path: ~/.android/app-signing.p12
+          key: android-signing-keystore-v3
       - name: Install the signing key
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
+          KEYSTORE="$HOME/.android/app-signing.p12"
           mkdir -p "$HOME/.android"
-          if [ ! -f "$HOME/.android/debug.keystore" ] && [ -n "$KEYSTORE_B64" ]; then
-            printf '%s' "$KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+          if [ ! -s "$KEYSTORE" ] && [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$KEYSTORE"
           fi
-          if [ ! -f "$HOME/.android/debug.keystore" ]; then
-            keytool -genkeypair -v \
-              -keystore "$HOME/.android/debug.keystore" \
-              -storepass android -alias androiddebugkey -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+          if [ ! -s "$KEYSTORE" ]; then
+            echo "::error title=No signing key::ANDROID_KEYSTORE_B64 is empty and the cache is cold. Refusing to build an APK that cannot install over the current app."
+            exit 1
           fi
-          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android \
-            -alias androiddebugkey | grep -i 'SHA1\|SHA-256' || true
+          echo "AMTV_KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
+          echo "AMTV_KEYSTORE_PASSWORD=android" >> "$GITHUB_ENV"
+          keytool -list -keystore "$KEYSTORE" -storepass android | head -4
       - name: Assemble the release APK
         run: ./gradlew :app:assembleRelease --no-daemon
+      # A rotated key ships an APK nobody can install. Fail here, before the release is
+      # published, instead of in the user's hands.
+      - name: Verify the APK carries the pinned certificate
+        env:
+          EXPECTED_SIGNER_SHA256: "B1:35:03:4E:BD:B7:65:ED:83:DA:04:62:56:EF:CC:A3:20:02:6C:C7:F5:FB:8B:CE:CF:2A:AB:A0:E6:65:E1:58"
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          GOT=$(keytool -printcert -jarfile "$APK" | awk '/SHA256:/{print $2; exit}')
+          echo "::notice title=Publish signer::$APK $GOT"
+          if [ "$GOT" != "$EXPECTED_SIGNER_SHA256" ]; then
+            echo "::error title=Signer changed::built with $GOT but the released key is $EXPECTED_SIGNER_SHA256, so this APK cannot install over the current app"
+            exit 1
+          fi
       # The file name and the release title are the metadata channel: the app reads the
       # version name from "Apple_Music_Car_<versionName>.apk" and the version code from the
       # "(<code>)" in the title. Prose in the body can be edited at any time; these two are

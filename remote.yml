@@ -1,0 +1,162 @@
+name: Android checks
+
+on:
+  push:
+    branches:
+      - '**'
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  pull_request:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: chmod +x ./gradlew
+      - run: ./gradlew :app:testDebugUnitTest --no-daemon
+      # Job logs need repo admin to read; annotations are public. Surface every failing
+      # test as its own annotation so the run page (and the REST API) names it.
+      - name: Name the failing tests
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for path in sorted(glob.glob('app/build/test-results/testDebugUnitTest/*.xml')):
+              for tc in ET.parse(path).getroot().iter('testcase'):
+                  for bad in [*tc.findall('failure'), *tc.findall('error')]:
+                      text = (bad.get('message') or bad.text or 'failed').strip().splitlines()
+                      first = (text[0][:250] if text else 'failed')
+                      print(f"::error title={tc.get('classname')}.{tc.get('name')}::{first}")
+          PY
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-reports
+          path: |
+            android/app/build/test-results/testDebugUnitTest/
+            android/app/build/reports/tests/testDebugUnitTest/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # Installable APK. Deliberately not `needs: test`: a flaky unit test (Robolectric
+  # occasionally fails to reach Maven Central) must not cost you a build.
+  #
+  # This builds the RELEASE variant, not debug. A debug build is `debuggable=true`, keeps
+  # every Compose runtime check and skips R8 entirely, which is a large part of why the
+  # shelves felt heavy: the same UI does measurably more work per frame. The release
+  # variant is signed with the same key (build.gradle.kts points release at the debug
+  # signing config), so in-app updates keep validating against the installed certificate.
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: chmod +x ./gradlew
+      # In-app updates compare the downloaded APK's certificate with the installed app's, so
+      # every build must carry the same one. The key lives in ANDROID_KEYSTORE_B64; the cache
+      # is only a fast path. A fresh key is never generated here: that is exactly how the
+      # certificate got rotated before, which made the download reach 100% and then fail with
+      # INSTALL_FAILED_UPDATE_INCOMPATIBLE.
+      - name: Restore the signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/app-signing.p12
+          key: android-signing-keystore-v3
+      - name: Install the signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          KEYSTORE="$HOME/.android/app-signing.p12"
+          mkdir -p "$HOME/.android"
+          if [ ! -s "$KEYSTORE" ] && [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$KEYSTORE"
+          fi
+          if [ ! -s "$KEYSTORE" ]; then
+            echo "::error title=No signing key::ANDROID_KEYSTORE_B64 is empty and the cache is cold. Refusing to build an APK that cannot install over the current app."
+            exit 1
+          fi
+          echo "AMTV_KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
+          echo "AMTV_KEYSTORE_PASSWORD=android" >> "$GITHUB_ENV"
+          keytool -list -keystore "$KEYSTORE" -storepass android | head -4
+      - name: Assemble the release APK
+        run: ./gradlew :app:assembleRelease --no-daemon
+      # A rotated key ships an APK nobody can install. Fail here, before the release is
+      # published, instead of in the user's hands.
+      - name: Verify the APK carries the pinned certificate
+        env:
+          EXPECTED_SIGNER_SHA256: "B1:35:03:4E:BD:B7:65:ED:83:DA:04:62:56:EF:CC:A3:20:02:6C:C7:F5:FB:8B:CE:CF:2A:AB:A0:E6:65:E1:58"
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          GOT=$(keytool -printcert -jarfile "$APK" | awk '/SHA256:/{print $2; exit}')
+          echo "::notice title=Publish signer::$APK $GOT"
+          if [ "$GOT" != "$EXPECTED_SIGNER_SHA256" ]; then
+            echo "::error title=Signer changed::built with $GOT but the released key is $EXPECTED_SIGNER_SHA256, so this APK cannot install over the current app"
+            exit 1
+          fi
+      # The file name and the release title are the metadata channel: the app reads the
+      # version name from "Apple_Music_Car_<versionName>.apk" and the version code from the
+      # "(<code>)" in the title. Prose in the body can be edited at any time; these two are
+      # written by this step, which is what makes them a contract.
+      - name: Give the APK its release name
+        id: apk
+        run: |
+          VERSION_NAME=$(sed -n 's/^versionName=//p' release-version.properties)
+          VERSION_CODE=$(sed -n 's/^versionCode=//p' release-version.properties)
+          APK="Apple_Music_Car_${VERSION_NAME}.apk"
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/$APK"
+          ls -l dist/
+          echo "name=$APK" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+      # The app reads one fixed tag and takes the version metadata out of the body, because a
+      # fixed tag cannot carry a version number on its own, plus a human changelog above it.
+      - name: Publish the "latest" release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APK_NAME: ${{ steps.apk.outputs.name }}
+          VERSION_NAME: ${{ steps.apk.outputs.version }}
+          VERSION_CODE: ${{ steps.apk.outputs.code }}
+        run: |
+          # A notice is public, so the changelog that actually shipped is checkable without
+          # admin rights on the run.
+          echo "::notice title=Release notes::$(grep -c '^- ' release-notes.md) bullets, $(wc -c < release-notes.md) bytes"
+          # Recreate instead of editing: a stale APK (or an old asset) must not linger next to
+          # the new one, and the download URL has to be exactly one unambiguous file.
+          gh release delete latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create latest "dist/$APK_NAME" \
+            --title "Apple Music Car $VERSION_NAME ($VERSION_CODE)" \
+            --notes-file release-notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apple-music-car-apk
+          path: android/dist/*.apk
+          retention-days: 30
+          if-no-files-found: error
