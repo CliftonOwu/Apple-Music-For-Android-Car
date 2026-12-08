@@ -12,11 +12,13 @@ import org.json.JSONObject
 internal const val UPDATE_REPO = "CliftonOwu/Apple-Music-For-Android-Car"
 
 /**
- * The asset is `Apple_Music_Car_<versionName>_<versionCode>.apk`. The name is the metadata
- * channel on purpose: the release body is prose for humans and can be edited or shortened at
- * any time, while a name the build writes can be checked byte for byte.
+ * Metadata lives where the build writes it, not in prose: the asset is
+ * `Apple_Music_Car_<versionName>.apk` and the release title ends with
+ * `Apple Music Car <versionName> (<versionCode>)`. A changelog can be edited or arrive
+ * shortened at any time; these two fields cannot.
  */
-private val APK_NAME = Regex("""^Apple_Music_Car_(.+)_(\d+)\.apk$""")
+private val APK_NAME = Regex("""^Apple_Music_Car_(.+)\.apk$""")
+private val TITLE_CODE = Regex("""\((\d+)\)\s*$""")
 
 /** Marks the machine-readable half of a release body, as published before the name carried it. */
 private const val META_START = "<!-- amtv-meta"
@@ -66,24 +68,23 @@ class GitHubUpdates(
         var url = ""
         var size = 0L
         var version = ""
-        var code = 0
         for (i in 0 until assets.length()) {
             val asset = assets.getJSONObject(i)
-            val name = asset.optString("name")
-            val match = APK_NAME.find(name) ?: continue
+            val match = APK_NAME.find(asset.optString("name")) ?: continue
             url = asset.optString("browser_download_url")
             size = asset.optLong("size")
             version = match.groupValues[1]
-            code = match.groupValues[2].toIntOrNull() ?: 0
         }
+        var code = TITLE_CODE.find(release.optString("name"))?.groupValues?.get(1)?.toIntOrNull() ?: 0
         var minSdk = 23
-        if (version.isEmpty()) {
-            // A release published before the name carried the version. Read the metadata out
-            // of the body instead, so an older channel keeps working.
+        if (version.isEmpty() || code <= 0) {
+            // A release published before the name and title carried the version (or one whose
+            // title was edited by hand). Read the metadata out of the body instead, so the
+            // channel keeps working.
             val meta = legacyMetadata(release.optString("body", ""))
-                ?: throw IOException("Release has no versioned APK")
-            version = meta.optString("versionName")
-            code = meta.optInt("versionCode")
+                ?: throw IOException("Release has no version metadata")
+            version = meta.optString("versionName").ifEmpty { version }
+            code = meta.optInt("versionCode", code)
             minSdk = meta.optInt("minSdk", 23)
             for (i in 0 until assets.length()) {
                 val asset = assets.getJSONObject(i)

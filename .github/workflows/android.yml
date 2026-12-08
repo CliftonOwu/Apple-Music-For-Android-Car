@@ -108,15 +108,16 @@ jobs:
             -alias androiddebugkey | grep -i 'SHA1\|SHA-256' || true
       - name: Assemble the release APK
         run: ./gradlew :app:assembleRelease --no-daemon
-      # The file name is the metadata channel. The release body is only a changelog for
-      # humans, and prose can be edited or shortened at any time; a name that the app parses
-      # is a contract between this step and GitHubUpdates.
+      # The file name and the release title are the metadata channel: the app reads the
+      # version name from "Apple_Music_Car_<versionName>.apk" and the version code from the
+      # "(<code>)" in the title. Prose in the body can be edited at any time; these two are
+      # written by this step, which is what makes them a contract.
       - name: Give the APK its release name
         id: apk
         run: |
           VERSION_NAME=$(sed -n 's/^versionName=//p' release-version.properties)
           VERSION_CODE=$(sed -n 's/^versionCode=//p' release-version.properties)
-          APK="Apple_Music_Car_${VERSION_NAME}_${VERSION_CODE}.apk"
+          APK="Apple_Music_Car_${VERSION_NAME}.apk"
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk "dist/$APK"
           ls -l dist/
