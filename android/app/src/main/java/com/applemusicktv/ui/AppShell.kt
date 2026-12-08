@@ -86,6 +86,9 @@ fun AppShell(modifier: Modifier = Modifier, onStartupReady: () -> Unit = {}) {
     val mvVm: com.applemusicktv.ui.viewmodel.MusicVideoViewModel = hiltViewModel()
     val tabFocus = remember { TopNavTab.entries.associateWith { FocusRequester() } }
     var pendingTabFocus by remember { mutableStateOf<TopNavTab?>(null) }
+    // Double-pressing a Tab lands on its first page at the top. The first press of the pair is
+    // still an ordinary selection, so nothing is delayed waiting for a possible second one.
+    val tabPresses = remember { com.applemusicktv.ui.navigation.TabPressEscalation() }
     var tabFocusRequestId by remember { mutableIntStateOf(0) }
     var focusedTopTab by remember { mutableStateOf<TopNavTab?>(null) }
     var navBarHasFocus by remember { mutableStateOf(false) }
@@ -835,6 +838,17 @@ fun AppShell(modifier: Modifier = Modifier, onStartupReady: () -> Unit = {}) {
                     pendingTabFocus = null
                     selectedTab = tab
                     returnState.selectTab(tab)
+                },
+                // A second press of the same Tab within the window means "back to that Tab's
+                // first page, at the top". Pressing once still just selects it, so the header
+                // keeps its habit of one press to switch, two to reset.
+                onPress = { tab ->
+                    if (returnState.contentFocusHandoff) return@TopNavBar
+                    pendingTabFocus = null
+                    selectedTab = tab
+                    if (tabPresses.isDoublePress(tab, android.os.SystemClock.uptimeMillis()))
+                        returnState.resetToTop(tab)
+                    else returnState.selectTab(tab)
                 },
             )
         }

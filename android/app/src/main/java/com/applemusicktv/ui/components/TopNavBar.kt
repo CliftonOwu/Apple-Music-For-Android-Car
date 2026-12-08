@@ -79,6 +79,8 @@ private fun EqBars(beatAnalyzer: com.applemusicktv.media.BeatAnalyzer?) {
 fun TopNavBar(
     selected: TopNavTab,
     onSelect: (TopNavTab) -> Unit,
+    // An explicit press. Defaults to selection; the shell uses it to spot a double press.
+    onPress: (TopNavTab) -> Unit = onSelect,
     isPlaying: Boolean = false,
     beatAnalyzer: com.applemusicktv.media.BeatAnalyzer? = null,
     modifier: Modifier = Modifier,
@@ -213,7 +215,7 @@ fun TopNavBar(
                             }
                             .clip(shape)
                             .selectable(active, role = Role.Tab, interactionSource = remember { MutableInteractionSource() },
-                                indication = null, onClick = { onSelect(tab) })
+                                indication = null, onClick = { onPress(tab) })
                             .semantics { contentDescription = tab.label }
                             .heightIn(min = 40.dp).padding(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -241,7 +243,7 @@ fun TopNavBar(
                     androidx.compose.foundation.shape.CircleShape)
                 .selectable(selected == TopNavTab.Dev, role = Role.Button,
                     interactionSource = remember { MutableInteractionSource() }, indication = null,
-                    onClick = { onSelect(TopNavTab.Dev) })
+                    onClick = { onPress(TopNavTab.Dev) })
                 .semantics { contentDescription = tr(R.string.msg_292) }
                 .padding(3.dp)) {
                 ProfileAvatar(avatarUrl, onLoadError = onAvatarLoadError)

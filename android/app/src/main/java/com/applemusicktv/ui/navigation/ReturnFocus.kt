@@ -78,12 +78,49 @@ internal class NavigationReturnState(val nav: NavHostController) {
     var tabReturnPending by mutableStateOf(false)
     var returnToTab by mutableStateOf<TopNavTab?>(null)
     var active: String? = null
+    /** Bumped by every "put this Tab back on its first page" request. */
+    var topRequest by mutableIntStateOf(0)
+        private set
+    /** The page that owes the jump; only its own destination may serve the request. */
+    var topRequestEntry by mutableStateOf<String?>(null)
+        private set
     // Any explicit key/touch input cancels a delayed first-entry focus request.
     var inputSerial: Long = 0L
         private set
     val restoring get() = pending != null
     fun request(id: String) { pending=id; generation++ }
     fun cancel() { inputSerial++; tabReturnPending=false; pendingDetailFocus=null; if(pending != null || returnToTab != null) { pending=null; returnToTab=null; generation++ } }
+
+    /**
+     * A double press on a header Tab: land on that Tab's first page, at the very top.
+     *
+     * Details stacked on the Tab are dropped, while the root page underneath keeps its own
+     * state; a Tab that is not on screen is selected the normal way first. The jump itself is
+     * served by the destination once it is resumed, because a page that is only now being
+     * popped back to has not registered its lists yet.
+     */
+    fun resetToTop(tab: TopNavTab) {
+        val root=rootRoute(tab) ?: return
+        val current=nav.currentBackStackEntry ?: return
+        if (current.destination.route != root) {
+            if (owner(current) == tab && runCatching { nav.getBackStackEntry(root) }.isSuccess) {
+                // An in-flight restore would scroll the page again right after the jump.
+                cancel()
+                nav.popBackStack(root, inclusive = false)
+            } else selectTab(tab)
+        }
+        val landed=nav.currentBackStackEntry ?: return
+        // Only the first page can serve the jump; anything else would leave a stale request
+        // behind and move some unrelated page later.
+        if (landed.destination.route != root) return
+        topRequestEntry=landed.id
+        topRequest++
+    }
+
+    /** Only the page holding the request may clear it, so a stale one cannot eat a newer one. */
+    fun consumeTopRequest(entryId: String) {
+        if (topRequestEntry == entryId) topRequestEntry=null
+    }
     fun back() {
         pendingDetailFocus=null
         val previous=nav.previousBackStackEntry
@@ -115,6 +152,16 @@ internal class NavigationReturnState(val nav: NavHostController) {
             ?: TopNavTab.ListenNow
     }
 }
+/** The first page of a Tab; the player is a single page with nothing to unwind. */
+internal fun rootRoute(tab: TopNavTab): String? = when(tab) {
+    TopNavTab.ListenNow -> Screen.Home.route
+    TopNavTab.Browse    -> Screen.Browse.route
+    TopNavTab.Library   -> Screen.Library.route
+    TopNavTab.Search    -> Screen.Search.route
+    TopNavTab.Dev       -> Screen.DevMenu.route
+    TopNavTab.NowPlaying -> null
+}
+
 internal val LocalNavigationReturn = staticCompositionLocalOf<NavigationReturnState?> { null }
 internal val LocalReturnPage = staticCompositionLocalOf<ReturnPageState?> { null }
 internal val LocalReturnPath = compositionLocalOf { emptyList<ReturnStep>() }
@@ -238,6 +285,20 @@ internal fun NavGraphBuilder.returningComposable(
                 coordinator.pending=null
                 if(!restored && !touchReturn) coordinator.returnToTab=coordinator.owner(entry)
             }
+        }
+        // Double-pressing a Tab asks its first page to go back to the top. A page that was just
+        // popped back to is still mounting, so wait for its lists - but never force frames for a
+        // page that is already at the top, or after every double press the display would keep
+        // redrawing for a fifth of a second.
+        LaunchedEffect(coordinator.topRequest, lifecycle) {
+            if(lifecycle != Lifecycle.State.RESUMED || coordinator.topRequestEntry != entry.id) return@LaunchedEffect
+            for(attempt in 0 until 12) {
+                if(attempt > 0) withFrameNanos { }
+                if(coordinator.topRequestEntry != entry.id) return@LaunchedEffect
+                if(page.scrollToTop()) break
+                if(page.lists.isNotEmpty()) break
+            }
+            coordinator.consumeTopRequest(entry.id)
         }
         CompositionLocalProvider(LocalReturnPage provides page, LocalReturnPath provides emptyList(),
             LocalMotionInteractive provides (LocalMotionInteractive.current && !(coordinator.tabReturnPending && coordinator.nav.currentBackStackEntry?.id == entry.id))) { content(entry) }
