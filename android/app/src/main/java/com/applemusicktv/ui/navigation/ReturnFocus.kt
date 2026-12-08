@@ -39,6 +39,12 @@ internal class ReturnList(
     /** Synchronous jump, for the back handler which cannot suspend. */
     val jump: (Int) -> Unit,
     val atTop: () -> Boolean,
+    /**
+     * True for the page's own scroll axis (a column or a grid). Horizontal shelves keep the
+     * position the user left them at: "go to the top" means the page, not every carousel on
+     * it.
+     */
+    val vertical: Boolean = true,
 )
 internal class ReturnPageState(val entry: NavBackStackEntry) {
     // Capture while CREATED: the entry getter rejects access after a pop destroys its lifecycle.
@@ -57,7 +63,7 @@ internal class ReturnPageState(val entry: NavBackStackEntry) {
     fun scrollToTop(): Boolean {
         var moved = false
         lists.values.forEach { list ->
-            if (!list.atTop()) { runCatching { list.jump(0) }; moved = true }
+            if (list.vertical && !list.atTop()) { runCatching { list.jump(0) }; moved = true }
         }
         return moved
     }
@@ -192,11 +198,9 @@ internal fun NavGraphBuilder.returningComposable(
             repeat(300) { frame ->
                 withFrameNanos { }
                 if(coordinator.generation != token || coordinator.pending != entry.id) return@LaunchedEffect
-                val target=address?.let { page.targets[it.target] }?.takeIf { it.enabled }
-                if(target != null && (touchReturn || runCatching { target.requester.requestFocus(); target.isFocused() }.getOrDefault(false))) {
-                    if (!touchReturn) android.util.Log.i("AppleMusicFocus", "return content acquired focus")
-                    page.last=target.address; coordinator.pending=null; return@LaunchedEffect
-                }
+                // Restore the viewport BEFORE looking for a focus target. A touch return has no
+                // focus to wait for, and a page whose data reloaded loses the target while the
+                // scroll position is still recoverable from the saved path.
                 var pathReady=true
                 address?.path?.forEach { step ->
                     if(pathReady) {
@@ -207,6 +211,11 @@ internal fun NavGraphBuilder.returningComposable(
                             if(index !in list.visible()) { list.scroll(index); pathReady=false }
                         }
                     }
+                }
+                val target=address?.let { page.targets[it.target] }?.takeIf { it.enabled }
+                if(target != null && (touchReturn || runCatching { target.requester.requestFocus(); target.isFocused() }.getOrDefault(false))) {
+                    if (!touchReturn) android.util.Log.i("AppleMusicFocus", "return content acquired focus")
+                    page.last=target.address; coordinator.pending=null; return@LaunchedEffect
                 }
                 fallback=page.targets.values.filter { it.enabled }.minByOrNull { candidate ->
                     val desired=address?.path.orEmpty(); val actual=candidate.address.path

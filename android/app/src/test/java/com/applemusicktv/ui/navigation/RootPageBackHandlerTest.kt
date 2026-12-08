@@ -69,6 +69,85 @@ class RootPageBackHandlerTest {
     }
     private fun back() { compose.runOnIdle { dispatcher.onBackPressed() }; compose.waitForIdle() }
 
+    // ── "Back means the top of this page first" ──────────────────────────────
+    private var jumps = 0
+
+    private fun pageList(vertical: Boolean, scrolled: Boolean) = ReturnList(
+        keys = listOf("a", "b", "c"),
+        visible = { setOf(0) },
+        scroll = { },
+        jump = { jumps++ },
+        atTop = { !scrolled },
+        vertical = vertical,
+    )
+
+    /** Mounts a root page that owns a registered list, as a real destination does. */
+    private fun mountWithList(input: InputMode, vararg lists: Pair<Int, ReturnList>) {
+        mode = Mode(input)
+        compose.setContent {
+            CompositionLocalProvider(LocalInputModeManager provides mode) {
+                dispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+                nav = rememberNavController()
+                NavHost(nav, startDestination = "home") {
+                    composable("home") { entry ->
+                        val page = remember(entry) {
+                            ReturnPageState(entry).also { state ->
+                                lists.forEach { (id, list) -> state.lists[id] = list }
+                            }
+                        }
+                        CompositionLocalProvider(LocalReturnPage provides page) {
+                            RootPageBackHandler(
+                                enabled = true,
+                                isHome = true,
+                                navBarHasFocus = navFocused,
+                                onFocusTab = { focusRequests++ },
+                                onReturnHome = { },
+                                onRequestExit = { exitRequests++ },
+                            )
+                        }
+                        Text("home")
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    @Test fun touchBackOnAScrolledRootPageJumpsToTheTopBeforeLeaving() {
+        mountWithList(InputMode.Touch, 7 to pageList(vertical = true, scrolled = true))
+        back()
+        compose.runOnIdle {
+            assertEquals(1, jumps)
+            assertEquals(0, exitRequests)
+        }
+    }
+
+    @Test fun theSecondTouchBackLeavesOnceThePageIsAlreadyAtTheTop() {
+        mountWithList(InputMode.Touch, 7 to pageList(vertical = true, scrolled = false))
+        back()
+        compose.runOnIdle { assertEquals(0, jumps); assertEquals(1, exitRequests) }
+    }
+
+    @Test fun shelvesKeepTheirPositionWhenThePageGoesToTheTop() {
+        mountWithList(
+            InputMode.Touch,
+            7 to pageList(vertical = false, scrolled = true),
+            8 to pageList(vertical = true, scrolled = false),
+        )
+        back()
+        compose.runOnIdle { assertEquals(0, jumps); assertEquals(1, exitRequests) }
+    }
+
+    @Test fun remoteKeepsFocusingTheTabAndAlsoTopsThePage() {
+        mountWithList(InputMode.Keyboard, 7 to pageList(vertical = true, scrolled = true))
+        back()
+        compose.runOnIdle {
+            assertEquals(1, focusRequests)
+            assertEquals(1, jumps)
+            assertEquals(0, exitRequests)
+        }
+    }
+
     @Test fun touchHomeCanRequestExitRepeatedlyWithoutAnyKeyboardFocus() {
         mount(InputMode.Touch)
         repeat(3) { back() }

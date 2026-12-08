@@ -6,6 +6,10 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -28,13 +32,22 @@ fun Modifier.returnToTabOnUp(onReturn: (() -> Unit)?): Modifier =
 
 /** Restore the content padding after focus has actually reached the tab bar.
  * Clearing content focus first avoids fighting the list's bring-into-view scroll.
+ *
+ * "Reached" is the important word: this used to jump to the top whenever the bar merely
+ * *was* focused and this effect re-ran — which happens on every return from a detail page.
+ * A Pad that mixes touch and remote input can leave the bar focused while the user scrolls
+ * and opens a card, so coming back threw the page to the top. Only the transition into the
+ * bar counts now.
  */
 @Composable
 fun rememberTabAwareListState(tabBarFocused: Boolean): LazyListState {
     val state = rememberLazyListState()
     val returning = com.applemusicktv.ui.navigation.LocalNavigationReturn.current?.restoring == true
+    var wasFocused by remember { mutableStateOf(tabBarFocused) }
     LaunchedEffect(tabBarFocused, returning) {
-        if (tabBarFocused && !returning) state.animateScrollToItem(0)
+        val reached = tabBarFocused && !wasFocused
+        wasFocused = tabBarFocused
+        if (reached && !returning) state.animateScrollToItem(0)
     }
     return state
 }
@@ -43,8 +56,11 @@ fun rememberTabAwareListState(tabBarFocused: Boolean): LazyListState {
 fun rememberTabAwareGridState(tabBarFocused: Boolean): LazyGridState {
     val state = rememberLazyGridState()
     val returning = com.applemusicktv.ui.navigation.LocalNavigationReturn.current?.restoring == true
+    var wasFocused by remember { mutableStateOf(tabBarFocused) }
     LaunchedEffect(tabBarFocused, returning) {
-        if (tabBarFocused && !returning) state.animateScrollToItem(0)
+        val reached = tabBarFocused && !wasFocused
+        wasFocused = tabBarFocused
+        if (reached && !returning) state.animateScrollToItem(0)
     }
     return state
 }

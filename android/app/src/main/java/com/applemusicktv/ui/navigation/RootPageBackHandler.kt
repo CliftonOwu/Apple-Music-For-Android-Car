@@ -19,13 +19,21 @@ internal fun RootPageBackHandler(
     onRequestExit: () -> Unit,
 ) {
     val inputModeManager = LocalInputModeManager.current
+    val page = LocalReturnPage.current
     BackHandler(enabled) {
         // Read live at dispatch: a Pad can alternate touch and remote input.
         val directionalInput = inputModeManager.inputMode != InputMode.Touch
-        when {
-            directionalInput && !navBarHasFocus -> onFocusTab()
-            isHome -> onRequestExit()
-            else -> onReturnHome()
+        if (directionalInput && !navBarHasFocus) {
+            // Focusing the tab bar is the remote's first step, and it also leaves the page at
+            // the top (rememberTabAwareListState). Jump as well, so a page that holds its
+            // scroll state some other way still complies.
+            page?.scrollToTop()
+            onFocusTab()
+            return@BackHandler
         }
+        // Touch has no tab-focus step, so this is the only place a back press can mean
+        // "take me to the top of this page" before it means "leave this page".
+        if (page != null && page.scrollToTop()) return@BackHandler
+        if (isHome) onRequestExit() else onReturnHome()
     }
 }
