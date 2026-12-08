@@ -65,6 +65,8 @@ class DevMenuViewModel @Inject constructor(
     data class UpdateState(val phase: String = "idle", val info: com.applemusicktv.data.updates.UpdateInfo? = null,
         val progress: Int = 0, val manualResult: Boolean = false, val ready: java.io.File? = null)
     private val updater = com.applemusicktv.data.updates.AppUpdates(context)
+    // Builds for this fork come from CI, not from the upstream manifest.
+    private val releaseUpdater = com.applemusicktv.data.updates.GitHubUpdates()
     private val _update = MutableStateFlow(UpdateState())
     val update: StateFlow<UpdateState> = _update
     fun dismissUpdateResult() { _update.update { it.copy(manualResult = false) } }
@@ -74,7 +76,7 @@ class DevMenuViewModel @Inject constructor(
         _update.value = UpdateState(phase = "checking")
         viewModelScope.launch {
             try {
-                val info = updater.check()
+                val info = releaseUpdater.check()
                 val phase = when { info.code <= com.applemusicktv.BuildConfig.VERSION_CODE -> "latest"; info.minSdk > android.os.Build.VERSION.SDK_INT -> "incompatible"; else -> "available" }
                 _update.value = UpdateState(phase = if (!manual && phase != "available") "idle" else phase, info = info, manualResult = manual)
             } catch (_: Exception) { _update.value = UpdateState(phase = if (manual) "error" else "idle", manualResult = manual) }
@@ -86,7 +88,8 @@ class DevMenuViewModel @Inject constructor(
         _update.update { it.copy(phase = "downloading", manualResult = false, progress = 0) }
         viewModelScope.launch {
             try {
-                val file = updater.download(info) { progress -> _update.update { it.copy(progress = progress) } }
+                val file = updater.download(info, onProgress = { progress -> _update.update { it.copy(progress = progress) } },
+                    http = releaseUpdater.downloadClient)
                 _update.update { it.copy(phase = "ready", ready = file) }
                 installUpdate()
             } catch (_: Exception) { _update.update { it.copy(phase = "downloadError", manualResult = true) } }

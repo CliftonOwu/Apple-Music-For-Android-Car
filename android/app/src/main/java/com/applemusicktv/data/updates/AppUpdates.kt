@@ -53,12 +53,13 @@ class AppUpdates(private val context: Context, private val manifestUrl: String =
         require(result.version.length in 1..64 && result.code > 0 && result.size in 1..150_000_000 && result.sha256.matches(Regex("[0-9a-f]{64}")) && result.minSdk in 1..100 && result.notes.length <= 3000)
         return result
     }
-    suspend fun download(info: UpdateInfo, onProgress: (Int) -> Unit): File = withContext(Dispatchers.IO) {
+    /** [http] lets a source that redirects (GitHub releases) supply its own client. */
+    suspend fun download(info: UpdateInfo, onProgress: (Int) -> Unit, http: OkHttpClient = client): File = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val part = File(dir, "download.part"); val dest = File(dir, "update.apk")
         part.delete(); dest.delete()
         try {
-            client.newCall(Request.Builder().url(info.url).build()).execute().use { response ->
+            http.newCall(Request.Builder().url(info.url).build()).execute().use { response ->
                 if (!response.isSuccessful) throw IOException("Download HTTP ${response.code}")
                 val body = response.body ?: throw IOException("Empty download")
                 val md = MessageDigest.getInstance("SHA-256")
@@ -72,7 +73,11 @@ class AppUpdates(private val context: Context, private val manifestUrl: String =
                     }
                     output.fd.sync()
                 } }
-                if (total != info.size || md.digest().joinToString("") { "%02x".format(it.toInt() and 255) } != info.sha256) throw IOException("Download checksum mismatch")
+                val digest = md.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+                if (total != info.size) throw IOException("Download size mismatch")
+                // A source that publishes no checksum (the CI release) is still covered by the
+                // certificate, package and version checks in validateApk().
+                if (info.sha256.isNotEmpty() && digest != info.sha256) throw IOException("Download checksum mismatch")
             }
             validateApk(part, info)
             if (!part.renameTo(dest)) throw IOException("Could not save APK")

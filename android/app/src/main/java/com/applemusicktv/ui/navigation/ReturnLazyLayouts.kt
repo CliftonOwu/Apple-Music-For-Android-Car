@@ -15,7 +15,11 @@ private class ReturnListScope(
     private val path: List<ReturnStep>, private val state: LazyListState,
 ) : LazyListScope by delegate {
     private val keys=mutableListOf<String>()
-    private fun update() { page?.lists?.set(id,ReturnList(keys.toList(),{ state.layoutInfo.visibleItemsInfo.map {it.index}.toSet() },{state.scrollToItem(it)})) }
+    private fun update() { page?.lists?.set(id,ReturnList(keys.toList(),
+        { state.layoutInfo.visibleItemsInfo.map {it.index}.toSet() },
+        {state.scrollToItem(it)},
+        {state.requestScrollToItem(it)},
+        {state.firstVisibleItemIndex==0 && state.firstVisibleItemScrollOffset==0})) }
     override fun item(key: Any?, contentType: Any?, content: @Composable LazyItemScope.() -> Unit) {
         val index=keys.size;val identity=itemIdentity(key,index);keys+=identity;update()
         delegate.item(key,contentType) {
@@ -63,7 +67,11 @@ internal class ReturnGridScope(
     private val path: List<ReturnStep>, private val state: LazyGridState,
 ) {
     private val keys=mutableListOf<String>()
-    private fun update() { page?.lists?.set(id,ReturnList(keys.toList(),{state.layoutInfo.visibleItemsInfo.map {it.index}.toSet()},{state.scrollToItem(it)})) }
+    private fun update() { page?.lists?.set(id,ReturnList(keys.toList(),
+        {state.layoutInfo.visibleItemsInfo.map {it.index}.toSet()},
+        {state.scrollToItem(it)},
+        {state.requestScrollToItem(it)},
+        {state.firstVisibleItemIndex==0 && state.firstVisibleItemScrollOffset==0})) }
     fun item(key: Any? = null, span: (LazyGridItemSpanScope.() -> GridItemSpan)? = null, contentType: Any? = null, content: @Composable LazyGridItemScope.() -> Unit) {
         val index=keys.size;val identity=itemIdentity(key,index);keys+=identity;update()
         delegate.item(key,span,contentType) { CompositionLocalProvider(LocalReturnPath provides this@ReturnGridScope.path+ReturnStep(this@ReturnGridScope.id,identity,index)) { content() } }

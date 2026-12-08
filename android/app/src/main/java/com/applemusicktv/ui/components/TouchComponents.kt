@@ -97,10 +97,14 @@ fun TouchSurface(
     // unfocused cards stay silent while a row scrolls (see ArtworkBorderHost.setTracking).
     SideEffect { artworkHost.setTracking(showArtworkFocus) }
     val artworkBorder = artworkHost.border(showArtworkFocus)
+    // Publish geometry only while the ring is visible. Every card used to keep an
+    // onGloballyPositioned callback alive, and a scrolling list fires it for every visible
+    // card on every frame even though all but the focused one threw the result away.
+    val trackSurface = if (showArtworkFocus) Modifier.onGloballyPositioned(artworkHost::surfacePlaced) else Modifier
     val (returnModifier, rememberOrigin) = com.applemusicktv.ui.navigation.rememberReturnTarget(interactive)
     androidx.tv.material3.Surface(
         onClick = { if (interactive) { rememberOrigin(); onClick() } },
-        modifier = modifier.remoteContextMenu(interactive && focused, onContextMenu?.let { action -> { rememberOrigin(); action() } }).onGloballyPositioned(artworkHost::surfacePlaced).then(returnModifier).then(if (interactive) Modifier else Modifier.focusProperties { canFocus = false }).touchClicks(interactive, source, { rememberOrigin(); onClick() }, onLongClick?.let { action -> { rememberOrigin(); action() } }),
+        modifier = modifier.remoteContextMenu(interactive && focused, onContextMenu?.let { action -> { rememberOrigin(); action() } }).then(trackSurface).then(returnModifier).then(if (interactive) Modifier else Modifier.focusProperties { canFocus = false }).touchClicks(interactive, source, { rememberOrigin(); onClick() }, onLongClick?.let { action -> { rememberOrigin(); action() } }),
         onLongClick = onLongClick?.let { action -> { if (interactive) { rememberOrigin(); action() } } },
         enabled = enabled,
         tonalElevation = tonalElevation,
@@ -157,10 +161,14 @@ fun TouchCard(
     // unfocused cards stay silent while a row scrolls (see ArtworkBorderHost.setTracking).
     SideEffect { artworkHost.setTracking(showArtworkFocus) }
     val artworkBorder = artworkHost.border(showArtworkFocus)
+    // Publish geometry only while the ring is visible. Every card used to keep an
+    // onGloballyPositioned callback alive, and a scrolling list fires it for every visible
+    // card on every frame even though all but the focused one threw the result away.
+    val trackSurface = if (showArtworkFocus) Modifier.onGloballyPositioned(artworkHost::surfacePlaced) else Modifier
     val (returnModifier, rememberOrigin) = com.applemusicktv.ui.navigation.rememberReturnTarget(interactive)
     androidx.tv.material3.Card(
         onClick = { if (interactive) { rememberOrigin(); onClick() } },
-        modifier = modifier.remoteContextMenu(interactive && focused, onContextMenu?.let { action -> { rememberOrigin(); action() } }).onGloballyPositioned(artworkHost::surfacePlaced).then(returnModifier).then(if (interactive) Modifier else Modifier.focusProperties { canFocus = false }).touchClicks(interactive, source, { rememberOrigin(); onClick() }, onLongClick?.let { action -> { rememberOrigin(); action() } }),
+        modifier = modifier.remoteContextMenu(interactive && focused, onContextMenu?.let { action -> { rememberOrigin(); action() } }).then(trackSurface).then(returnModifier).then(if (interactive) Modifier else Modifier.focusProperties { canFocus = false }).touchClicks(interactive, source, { rememberOrigin(); onClick() }, onLongClick?.let { action -> { rememberOrigin(); action() } }),
         onLongClick = onLongClick?.let { action -> { if(interactive) { rememberOrigin(); action() } } },
         shape = shape,
         colors = colors,

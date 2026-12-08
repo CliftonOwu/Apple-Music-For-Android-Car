@@ -115,5 +115,7 @@ internal fun ArtworkBorderHost.border(focused: Boolean): Border? =
 @Composable
 internal fun Modifier.focusedArtworkBorder(shape: Shape): Modifier {
     val host = LocalArtworkBorderHost.current ?: return this
+    // Same reasoning as the surface: only the focused card's artwork bounds are ever used.
+    if (!LocalArtworkFocused.current) return this
     return onGloballyPositioned { host.artworkPlaced(shape, it) }
 }

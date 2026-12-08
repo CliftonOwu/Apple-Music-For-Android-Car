@@ -32,7 +32,14 @@ internal data class ReturnAddress(val target: Int, val path: List<ReturnStep>) {
     }
 }
 internal data class ReturnTarget(val address: ReturnAddress, val requester: FocusRequester, val enabled: Boolean, val isFocused: () -> Boolean)
-internal class ReturnList(val keys: List<String>, val visible: () -> Set<Int>, val scroll: suspend (Int) -> Unit)
+internal class ReturnList(
+    val keys: List<String>,
+    val visible: () -> Set<Int>,
+    val scroll: suspend (Int) -> Unit,
+    /** Synchronous jump, for the back handler which cannot suspend. */
+    val jump: (Int) -> Unit,
+    val atTop: () -> Boolean,
+)
 internal class ReturnPageState(val entry: NavBackStackEntry) {
     // Capture while CREATED: the entry getter rejects access after a pop destroys its lifecycle.
     val handle = entry.savedStateHandle
@@ -41,6 +48,19 @@ internal class ReturnPageState(val entry: NavBackStackEntry) {
         set(value) { handle["return.address"] = value?.encode() }
     val targets = linkedMapOf<Int,ReturnTarget>()
     val lists = mutableMapOf<Int,ReturnList>()
+
+    /**
+     * A back press on a root tab means "take me to the top of this page" rather than
+     * "open Home". Returns false when every list was already at the top, so the caller
+     * can fall through to its previous behaviour.
+     */
+    fun scrollToTop(): Boolean {
+        var moved = false
+        lists.values.forEach { list ->
+            if (!list.atTop()) { runCatching { list.jump(0) }; moved = true }
+        }
+        return moved
+    }
 }
 internal class NavigationReturnState(val nav: NavHostController) {
     val pages = mutableStateMapOf<String,ReturnPageState>()
@@ -66,6 +86,8 @@ internal class NavigationReturnState(val nav: NavHostController) {
             request(previous.id)
             if (!nav.popBackStack()) cancel()
         } else {
+            val page=nav.currentBackStackEntry?.id?.let { pages[it] }
+            if (page != null && page.scrollToTop()) return
             nav.navigate(Screen.Home.route) { launchSingleTop=true }
             returnToTab=TopNavTab.ListenNow
         }

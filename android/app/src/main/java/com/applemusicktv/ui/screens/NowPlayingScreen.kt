@@ -217,6 +217,9 @@ fun NowPlayingScreen(
         playerVm.prepareNextAlbumWall()
         navVm.wakePlayerControls()
     }
+    // The lyric column handles its own taps and drags; the player's wake gate needs to know
+    // where it is so a tap on a lyric line does not summon the controls.
+    var lyricsBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var libraryWallArt by remember { mutableStateOf<List<CachedWallCard>>(emptyList()) }
     var wallReady by remember { mutableStateOf(false) }
     var wallCapacity by remember { mutableIntStateOf(0) }
@@ -298,6 +301,8 @@ fun NowPlayingScreen(
             // The wake-up gate belongs only to the player, never to the floating tabs.
             .wallTouchNavigation(wallVisible = albumWall && !coverMoving, selectionMode = wallSelection,
                 cards = visibleWallArt, blocked = { wallBoard.flip?.tile == it }, controlsVisible = { navVm.playerChromeVisible.value },
+                // Only the split layout has a lyric column; the wall replaces it entirely.
+                ignored = { position -> !albumWall && lyricsBounds?.contains(position) == true },
                 onWake = navVm::wakePlayerControls,
                 onOpen = { index, card ->
                     if (wallSelection) wallSelectedIndex = index
@@ -562,11 +567,18 @@ fun NowPlayingScreen(
                                     onMove = playerVm::moveQueueItem, leftFocus = playFocus,
                                 )
                                 else -> com.applemusicktv.ui.components.FontGatedLyrics(fontState, fontScale = state.lyricsScale) {
-                                if (panel == "lyrics") LyricsPanel(
+                                if (panel == "lyrics") Box(Modifier.fillMaxSize().onGloballyPositioned {
+                                    lyricsBounds = it.boundsInRoot().translate(-playerOrigin)
+                                }) {
+                                    // The panel can be swapped away (queue, wall, hidden lyrics);
+                                    // a stale rectangle would swallow taps meant to wake the chrome.
+                                    DisposableEffect(Unit) { onDispose { lyricsBounds = null } }
+                                    LyricsPanel(
                                     lyrics = state.lyrics, progressState = smoothProgress, offsetMs = state.avLyricsMs,
                                     onSeek = { playerVm.player.seekTo(it) }, playFocus = playFocus,
                                     fontScale = state.lyricsScale,
-                                )
+                                    )
+                                }
                                 else if (panel == "empty" && !state.isLoading) EmptyLyrics(song.id, state.lyricsScale, emptyPanelIsCurrent && emptyLyricsNoticeVisible(state,currentLyricsState), centered=centeredControls)
                                 }
                             }
