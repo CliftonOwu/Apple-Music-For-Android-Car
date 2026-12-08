@@ -5,7 +5,9 @@ import com.applemusicktv.R
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,8 +40,11 @@ internal fun ConfirmationDialog(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFF1D1D1F), Color(0xFFF5F5F7)))
+            // The update dialog carries a full changelog: cap the height and scroll instead of
+            // letting a long body push the buttons off a 540dp screen.
             Text(message, fontSize = 14.sp, lineHeight = 22.sp, color = com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFF6E6E73), Color(0xFFB1B1B8)),
-                modifier = Modifier.heightIn(min = 42.dp))
+                modifier = Modifier.heightIn(min = 42.dp, max = 320.dp)
+                    .verticalScroll(rememberScrollState()))
             Spacer(Modifier.height(4.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ConfirmationButton(tr(R.string.msg_298), com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFFE8E8ED), Color(0xFF38383D)), Modifier.weight(1f).then(if (!focusConfirm) Modifier.focusRequester(initialFocus) else Modifier), onDismiss)

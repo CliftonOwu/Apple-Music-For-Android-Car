@@ -657,8 +657,13 @@ internal fun PlayerAccessoryButton(
         modifier = modifier.size(36.dp).semantics { contentDescription = label },
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(9.dp)),
         colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent,
-            focusedContainerColor = Color(0x22FFFFFF)),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+            focusedContainerColor = Color(0x22FFFFFF),
+            // Same reason as the transport row: these icons sit beside the lyrics, and the
+            // press must not add a second, smaller pulse on top of the panel's motion. The
+            // highlight alone marks focus, so the button keeps one size through focus, press,
+            // and the moment its bubble menu takes over.
+            pressedContainerColor = Color(0x22FFFFFF)),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f),
         glow = ClickableSurfaceDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),
         tonalElevation = 0.dp,
     ) {
@@ -2102,8 +2107,12 @@ internal fun TransportButton(
         colors = ClickableSurfaceDefaults.colors(
             containerColor        = Color.Transparent,
             focusedContainerColor = Color(0x22FFFFFF),
+            // A press must not repaint or resize the button. On the player every tap is
+            // followed by the chrome's own motion, and a second pulse underneath it reads as
+            // a jitter on the whole row.
+            pressedContainerColor = Color(0x22FFFFFF),
         ),
-        scale  = ClickableSurfaceDefaults.scale(focusedScale = 1.10f),
+        scale  = ClickableSurfaceDefaults.scale(focusedScale = 1.10f, pressedScale = 1.10f),
         glow   = ClickableSurfaceDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),
         border = ClickableSurfaceDefaults.border(border = noBorder, focusedBorder = noBorder),
         modifier = modifier.size(btnSize).semantics {

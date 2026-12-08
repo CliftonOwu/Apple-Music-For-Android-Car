@@ -63,7 +63,9 @@ class GitHubUpdates(
 
     internal fun parse(raw: String): UpdateInfo {
         val release = JSONObject(raw)
-        val notes = release.optString("body", "").take(3000)
+        // The body is written for the release page, where ** means bold; the settings dialog is
+        // plain text, so the markers would show up literally.
+        val notes = release.optString("body", "").take(3000).replace("**", "")
         val assets = release.optJSONArray("assets") ?: throw IOException("Release has no assets")
         var url = ""
         var size = 0L

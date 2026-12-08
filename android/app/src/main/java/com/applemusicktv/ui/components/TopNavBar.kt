@@ -221,7 +221,14 @@ fun TopNavBar(
                             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (tab == TopNavTab.Search) Icon(Glyph.SEARCH, size = 19.dp, color = ink)
                             else Text(tab.label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                            if (tab == TopNavTab.NowPlaying && isPlaying) EqBars(beatAnalyzer)
+                            // The indicator keeps its slot whether or not it is drawing. Mounting
+                            // it only while playing widened this tab by 16dp, which re-flowed
+                            // every label and the capsule on each play/pause.
+                            if (tab == TopNavTab.NowPlaying) {
+                                Box(Modifier.size(width = 10.dp, height = 12.dp)) {
+                                    if (isPlaying) EqBars(beatAnalyzer)
+                                }
+                            }
                         }
                     } }
                 }
