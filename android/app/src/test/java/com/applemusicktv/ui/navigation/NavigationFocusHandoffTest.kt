@@ -118,7 +118,10 @@ class NavigationFocusHandoffTest {
         mount();open("album-cover")
         compose.runOnIdle {failed=true}
         compose.runOnIdle {assertFalse(returns.contentFocusHandoff);tabs.getValue(TopNavTab.ListenNow).requestFocus()}
-        compose.onNodeWithContentDescription("立即聆听").assertIsFocused()
+        val tab=compose.onNodeWithContentDescription("立即聆听")
+        val bounds=tab.fetchSemanticsNode().boundsInRoot
+        assertTrue("tab must still be laid out, bounds=$bounds", bounds.width>0f && bounds.height>0f)
+        tab.assertIsFocused()
     }
     @Test fun passiveSelectionOfCurrentTabCannotCancelTheDetailReservation() {
         mount();open("album-cover")

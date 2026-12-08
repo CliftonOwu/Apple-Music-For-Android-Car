@@ -137,6 +137,9 @@ class BrowsingPageNavigationTest {
 
     @Test fun touchStillSelectsTabs() {
         mount()
+        val bounds=compose.onNodeWithContentDescription("浏览").fetchSemanticsNode().boundsInRoot
+        assertTrue("tab must be laid out before it can be tapped, bounds=$bounds",
+            bounds.width>0f && bounds.height>0f)
         compose.onNodeWithContentDescription("浏览").performClick()
         compose.runOnIdle { assertEquals("browse", nav.currentDestination?.route) }
         compose.onNodeWithContentDescription("搜索").performClick()
