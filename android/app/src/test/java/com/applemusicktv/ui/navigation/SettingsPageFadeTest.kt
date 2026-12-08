@@ -23,6 +23,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
+/**
+ * Pixel guard for the ghost report: while one page replaces another, exactly one of the two may
+ * have ink on screen. The old behaviour crossfaded them, so both were visible for the whole
+ * animation and the outgoing artwork/titles read as an afterimage.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[28],application=Application::class,qualifiers="w960dp-h540dp-land-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -59,18 +64,36 @@ class SettingsPageFadeTest {
         }
         return color
     }
-    @Test fun settingsAndLibraryCrossfadeInPlaceAndCompleteTogetherAt200ms() {
+    private fun red(c:Int)=android.graphics.Color.red(c)
+    private fun blue(c:Int)=android.graphics.Color.blue(c)
+
+    @Test fun theOldPageIsGoneBeforeTheNewOnePaints() {
         mount()
-        compose.runOnIdle {nav.navigate("dev_menu")};tick(32);tick(80)
-        val forward=color()
-        assertTrue(android.graphics.Color.red(forward)>0)
-        assertTrue(android.graphics.Color.blue(forward)>0)
-        tick(128);assertEquals(android.graphics.Color.BLUE,color())
-        compose.runOnIdle {nav.popBackStack()};tick(32);tick(80)
-        val backward=color()
-        assertTrue(android.graphics.Color.red(backward)>0)
-        assertTrue(android.graphics.Color.blue(backward)>0)
-        tick(128);assertEquals(android.graphics.Color.RED,color())
+        compose.runOnIdle {nav.navigate("dev_menu")}
+        tick(45)
+        val early=color()
+        assertTrue("outgoing page still visible",red(early)>0)
+        assertEquals("incoming page must not paint yet",0,blue(early))
+        tick(75) // past the 90ms exit, before the enter carries real weight
+        val gap=color()
+        assertEquals("outgoing page is gone",0,red(gap))
+        assertTrue("nothing of the incoming page yet",blue(gap)<24)
+        tick(45)
+        val late=color()
+        assertEquals("old page must not linger",0,red(late))
+        assertTrue("incoming page visible",blue(late)>60)
+        tick(120)
+        assertEquals(android.graphics.Color.BLUE,color())
+
+        compose.runOnIdle {nav.popBackStack()}
+        tick(45)
+        val backEarly=color()
+        assertEquals("outgoing settings page gone",0,red(backEarly))
+        assertTrue(blue(backEarly)>0)
+        tick(75)
+        assertEquals("no settings ghost over the library page",0,blue(color()))
+        tick(180)
+        assertEquals(android.graphics.Color.RED,color())
     }
     @Test fun disabledMotionStillSwitchesWithoutDelay() {
         mount(UiMotion(enabled=false))

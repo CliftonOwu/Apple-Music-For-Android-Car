@@ -176,14 +176,15 @@ class BrowsingPageNavigationTest {
         compose.runOnIdle {assertEquals(0f,positions.getValue("now_playing").x,1f)}
     }
 
-    @Test fun browsingCrossfadeCompletesAtTwoHundredMs() {
+    @Test fun browsingFadeThroughCompletesAtTwoHundredMs() {
         mount(UiMotion())
         compose.mainClock.autoAdvance=false
         compose.runOnIdle {nav.navigate("search");Snapshot.sendApplyNotifications()}
-        advance(112)
+        // The outgoing page is still composed while it recedes, then goes away for good.
+        advance(45)
         compose.onNodeWithText("home").assertExists()
         compose.runOnIdle {assertEquals(0f,positions.getValue("search").x,1f)}
-        advance(144)
+        advance(200)
         compose.onNodeWithText("home").assertDoesNotExist()
         compose.runOnIdle {assertEquals(0f,positions.getValue("search").x,1f)}
     }

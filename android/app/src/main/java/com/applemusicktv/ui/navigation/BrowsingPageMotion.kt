@@ -9,9 +9,35 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import com.applemusicktv.ui.components.UiMotion
 
-/** Browsing/settings roots crossfade; player and detail transitions retain their existing behavior. */
+/**
+ * Page-to-page motion: roots and detail pages fade *through* each other, the player keeps its
+ * 500ms slide/crossfade, and nothing is ever half-blended with the page it replaces.
+ *
+ * Content pages fade *through*, never across: the outgoing page reaches zero before the incoming
+ * one starts climbing. A plain crossfade keeps the old page at full opacity underneath while the
+ * new one blends in, so its artwork and titles stay legible for the whole animation — on a car
+ * screen that is exactly what a ghost image looks like (checked on device: leaving an album left
+ * its cover and track titles hanging over the list). [FadePlan] encodes that as
+ * `exitMs <= enterDelayMs`.
+ *
+ * The player is the one exception: it is a full-bleed dark canvas, so blending against it reads
+ * as a dim dissolve instead of a ghost, and a fade-through there would flash the light shell
+ * between a black page and a white one.
+ */
 object BrowsingPageMotion {
     private val roots = listOf(Screen.NowPlaying.route, Screen.Home.route, Screen.Browse.route, Screen.Library.route, Screen.Search.route, Screen.DevMenu.route)
+
+    /** exit → (background only) → enter. [exitMs] must not exceed [enterDelayMs]. */
+    internal data class FadePlan(val exitMs: Int, val enterDelayMs: Int, val enterMs: Int) {
+        val totalMs: Int get() = enterDelayMs + enterMs
+    }
+
+    // Roots keep the 200ms clock the capsule and its label colours run on.
+    internal val rootFade = FadePlan(exitMs = 90, enterDelayMs = 90, enterMs = 110)
+    // List ↔ detail keeps its 270ms total, just split instead of overlapped.
+    internal val detailFade = FadePlan(exitMs = 100, enterDelayMs = 100, enterMs = 170)
+    // Settings has no horizontal tab position; it waits for its exit before entering.
+    internal val settingsFadePlan = FadePlan(exitMs = 120, enterDelayMs = 120, enterMs = 270)
 
     /** Positive = move towards the right-hand tab; incoming page starts on the right. */
     fun direction(from: String?, to: String?): Int {
@@ -37,56 +63,59 @@ object BrowsingPageMotion {
         from != to && (from == Screen.DevMenu.route || to == Screen.DevMenu.route) &&
             from != Screen.NowPlaying.route && to != Screen.NowPlaying.route
 
-    fun enter(from: String?, to: String?, motion: UiMotion): EnterTransition {
-        if (browsingFade(from, to)) return fadeIn(tween(
-            if (motion.enabled) TabMotion.durationMillis else 0, easing = pageEasing))
-        val rootDirection=direction(from,to)
-        if(rootDirection!=0 && motion.enabled) return slideInHorizontally(tween(durationMs,easing=pageEasing)) { rootDirection * it }
+    internal fun playerPair(from: String?, to: String?): Boolean =
+        from != to && (from == Screen.NowPlaying.route || to == Screen.NowPlaying.route)
 
-        if (settingsFade(from, to)) return fadeIn(tween(
-            durationMillis = if (motion.enabled) motion.enterMs else 0,
-            delayMillis = if (motion.enabled) motion.exitMs else 0,
-        ))
-        if (from == Screen.NowPlaying.route && to != Screen.NowPlaying.route) {
-            return fadeIn(tween(
-                PlayerEntryMotion.duration(motion),
-                easing = PlayerEntryMotion.easing,
-            ))
+    // Root pairs always fade in place: only the player still translates, and only when it is
+    // not one of the browsing roots that already share [rootFade].
+    private fun slides(from: String?, to: String?, motion: UiMotion): Boolean =
+        motion.enabled && !browsingFade(from, to) && direction(from, to) != 0
+
+    /** The single source of truth for both directions of a fade; null = player crossfade. */
+    internal fun fadePlan(from: String?, to: String?, motion: UiMotion): FadePlan? = when {
+        browsingFade(from, to) -> rootFade
+        settingsFade(from, to) -> settingsFadePlan
+        playerPair(from, to) -> null
+        else -> detailFade
+    }
+
+    private fun FadePlan.enter(motion: UiMotion): EnterTransition = if (!motion.enabled) {
+        EnterTransition.None
+    } else {
+        fadeIn(tween(enterMs, delayMillis = enterDelayMs, easing = pageEasing))
+    }
+
+    private fun FadePlan.exit(motion: UiMotion): ExitTransition = if (!motion.enabled) {
+        ExitTransition.None
+    } else {
+        fadeOut(tween(exitMs, easing = pageEasing))
+    }
+
+    private fun playerEnter(motion: UiMotion): EnterTransition = if (!motion.enabled) {
+        EnterTransition.None
+    } else {
+        fadeIn(tween(PlayerEntryMotion.duration(motion), easing = PlayerEntryMotion.easing))
+    }
+
+    private fun playerExit(motion: UiMotion): ExitTransition = if (!motion.enabled) {
+        ExitTransition.None
+    } else {
+        fadeOut(tween(PlayerEntryMotion.duration(motion), easing = PlayerEntryMotion.easing))
+    }
+
+    fun enter(from: String?, to: String?, motion: UiMotion): EnterTransition {
+        if (slides(from, to, motion)) {
+            val rootDirection = direction(from, to)
+            return slideInHorizontally(tween(durationMs, easing = pageEasing)) { rootDirection * it }
         }
-        if (to == Screen.NowPlaying.route && from != Screen.NowPlaying.route) {
-            return fadeIn(tween(
-                PlayerEntryMotion.duration(motion),
-                easing = PlayerEntryMotion.easing,
-            ))
-        }
-        val direction = direction(from, to)
-        return if (motion.enabled && direction != 0) {
-            slideInHorizontally(tween(durationMs, easing = pageEasing)) { direction * it }
-        } else fadeIn(tween(if (motion.enabled) motion.enterMs else 0))
+        return fadePlan(from, to, motion)?.enter(motion) ?: playerEnter(motion)
     }
 
     fun exit(from: String?, to: String?, motion: UiMotion): ExitTransition {
-        if (browsingFade(from, to)) return fadeOut(tween(
-            if (motion.enabled) TabMotion.durationMillis else 0, easing = pageEasing))
-        val rootDirection=direction(from,to)
-        if(rootDirection!=0 && motion.enabled) return slideOutHorizontally(tween(durationMs,easing=pageEasing)) { -rootDirection * it }
-
-        if (settingsFade(from, to)) return fadeOut(tween(if (motion.enabled) motion.exitMs else 0))
-        // Keep both full pages composed and crossfade them together in either direction.
-        if ((to == Screen.NowPlaying.route && from != Screen.NowPlaying.route) ||
-            (from == Screen.NowPlaying.route && to != Screen.NowPlaying.route)) {
-            return fadeOut(tween(
-                PlayerEntryMotion.duration(motion),
-                easing = PlayerEntryMotion.easing,
-            ))
+        if (slides(from, to, motion)) {
+            val rootDirection = direction(from, to)
+            return slideOutHorizontally(tween(durationMs, easing = pageEasing)) { -rootDirection * it }
         }
-        val direction = direction(from, to)
-        return if (motion.enabled && direction != 0) {
-            slideOutHorizontally(tween(durationMs, easing = pageEasing)) { -direction * it }
-        } else fadeOut(tween(
-            durationMillis = if (motion.enabled) motion.exitMs else 0,
-            // Keep the outgoing page under the incoming page until it is visible.
-            delayMillis = if (motion.enabled) (motion.enterMs - motion.exitMs).coerceAtLeast(0) else 0,
-        ))
+        return fadePlan(from, to, motion)?.exit(motion) ?: playerExit(motion)
     }
 }

@@ -45,7 +45,7 @@ class TabTimingTest {
                 if(bitmap.getPixel(x,y)==color) count++
         return count
     }
-    @Test fun capsuleAndLabelColorsFollowTheStationaryContentFadeAndFinishAt200ms() {
+    @Test fun capsuleAndLabelColorsFollowTheStationaryContentAndFinishAt200ms() {
         var selected by mutableStateOf(TopNavTab.ListenNow)
         lateinit var nav:androidx.navigation.NavHostController
         var incomingX=0f
@@ -53,7 +53,9 @@ class TabTimingTest {
             nav=rememberNavController()
             Column(Modifier.fillMaxSize().background(Color.White)) {
                 TopNavBar(selected,{selected=it})
-                NavHost(nav,startDestination="home",modifier=Modifier.weight(1f),
+                // Black backdrop under the pages: a fading page must darken towards it instead of
+                // blending into the page that is leaving, which is how the ghost is measured.
+                NavHost(nav,startDestination="home",modifier=Modifier.weight(1f).background(Color.Black),
                     enterTransition={BrowsingPageMotion.enter(initialState.destination.route,targetState.destination.route,UiMotion())},
                     exitTransition={BrowsingPageMotion.exit(initialState.destination.route,targetState.destination.route,UiMotion())}) {
                     composable("home") {Box(Modifier.fillMaxSize().background(Color.Red))}
@@ -67,7 +69,7 @@ class TabTimingTest {
         val capsule=compose.onNodeWithTag("topNavCapsule").fetchSemanticsNode().boundsInRoot
         compose.mainClock.autoAdvance=false
         compose.runOnIdle {selected=TopNavTab.Library;nav.navigate("library")}
-        compose.mainClock.advanceTimeBy(32);compose.mainClock.advanceTimeBy(80);compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(32);compose.mainClock.advanceTimeBy(38);compose.waitForIdle()
         val mid=image()
         val y=(home.center.y+14).toInt()
         val white=(capsule.left.toInt()+4 until capsule.right.toInt()-4).filter {mid.getPixel(it,y)==android.graphics.Color.WHITE}
@@ -76,11 +78,12 @@ class TabTimingTest {
         val pillProgress=(center-home.center.x)/(library.center.x-home.center.x)
         val contentColor=mid.getPixel(mid.width/2,mid.height-30)
         assertEquals("Content stays at its layout position",0f,incomingX,1f)
-        assertTrue("Old page remains visible mid-fade",android.graphics.Color.red(contentColor)>0)
-        assertTrue("Incoming page fades in",android.graphics.Color.blue(contentColor)>0)
+        // Fade-through: only the page being left may have ink while it recedes.
+        assertTrue("Outgoing page still visible",android.graphics.Color.red(contentColor)>0)
+        assertEquals("Incoming page must not paint yet",0,android.graphics.Color.blue(contentColor))
         assertTrue("White pill still moving mid-fade",pillProgress in .1f.. .9f)
         assertEquals("Target label has not finished early",0,pixels(mid,library,android.graphics.Color.rgb(250,35,59)))
-        compose.mainClock.advanceTimeBy(160);compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(200);compose.waitForIdle()
         val end=image()
         assertEquals(android.graphics.Color.BLUE,end.getPixel(end.width/2,end.height-30))
         assertEquals(0f,incomingX,1f)
