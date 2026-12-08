@@ -416,77 +416,81 @@ fun SearchScreen(playerVm: PlayerViewModel, onAlbumClick: (String) -> Unit = {},
                     // every group is flattened into the same wall here.
                     val tiles = state.categories.flatMap { it.items }
                     if (tiles.isNotEmpty() || recents.isNotEmpty()) {
-                        val available = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - pageHorizontalInset * 2
-                        // 2 columns on a phone, one more every ~256dp — a car screen shows 3-4.
-                        val tileColumns = ((available + 16.dp) / 256.dp).toInt().coerceIn(2, 5)
-                        LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(top = 4.dp, bottom = 102.dp)) {
-                            // Recent searches first — retyping on a remote is the slow part.
-                            if (recents.isNotEmpty()) {
-                                item {
-                                    Row(Modifier.padding(horizontal = pageHorizontalInset), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(tr(R.string.msg_157), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = com.applemusicktv.ui.theme.AppPalette.primary)
-                                        Spacer(Modifier.width(12.dp))
-                                        Surface(
-                                            onClick = { vm.clearRecents() },
-                                            shape = ClickableSurfaceDefaults.shape(ContentActionShape),
-                                            colors = com.applemusicktv.ui.components.contentActionColors(com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFFE8E8ED), Color(0xFF38383D))),
-                                            border = com.applemusicktv.ui.components.contentActionBorder(ContentActionShape),
-                                            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
-                                        ) {
-                                            Text(tr(R.string.msg_158), fontSize = 12.sp, color = com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFF6E6E73), Color(0xFFB1B1B8)),
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp))
-                                        }
-                                    }
-                                    Spacer(Modifier.height(10.dp))
-                                    LazyRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = pageHorizontalInset, vertical = 6.dp)) {
-                                        items(recents, key = { it }) { term ->
+                        // Measure the page, not the device: pages also get mounted in a narrower
+                        // window (and in tests), where screenWidthDp would still report the panel.
+                        BoxWithConstraints(Modifier.fillMaxSize()) {
+                            val available = maxWidth - pageHorizontalInset * 2
+                            // 2 columns on a phone, one more every ~256dp — a car shows 3-4.
+                            val tileColumns = ((available + 16.dp) / 256.dp).toInt().coerceIn(2, 5)
+                            LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(top = 4.dp, bottom = 102.dp)) {
+                                // Recent searches first — retyping on a remote is the slow part.
+                                if (recents.isNotEmpty()) {
+                                    item {
+                                        Row(Modifier.padding(horizontal = pageHorizontalInset), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(tr(R.string.msg_157), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = com.applemusicktv.ui.theme.AppPalette.primary)
+                                            Spacer(Modifier.width(12.dp))
                                             Surface(
-                                                onClick = { vm.runRecent(term) },
-                                                onLongClick = { vm.removeRecent(term) },
+                                                onClick = { vm.clearRecents() },
                                                 shape = ClickableSurfaceDefaults.shape(ContentActionShape),
                                                 colors = com.applemusicktv.ui.components.contentActionColors(com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFFE8E8ED), Color(0xFF38383D))),
                                                 border = com.applemusicktv.ui.components.contentActionBorder(ContentActionShape),
                                                 scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
                                             ) {
-                                                Text(term, fontSize = 13.sp, color = com.applemusicktv.ui.theme.AppPalette.primary,
-                                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                                                Text(tr(R.string.msg_158), fontSize = 12.sp, color = com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFF6E6E73), Color(0xFFB1B1B8)),
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp))
+                                            }
+                                        }
+                                        Spacer(Modifier.height(10.dp))
+                                        LazyRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = pageHorizontalInset, vertical = 6.dp)) {
+                                            items(recents, key = { it }) { term ->
+                                                Surface(
+                                                    onClick = { vm.runRecent(term) },
+                                                    onLongClick = { vm.removeRecent(term) },
+                                                    shape = ClickableSurfaceDefaults.shape(ContentActionShape),
+                                                    colors = com.applemusicktv.ui.components.contentActionColors(com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFFE8E8ED), Color(0xFF38383D))),
+                                                    border = com.applemusicktv.ui.components.contentActionBorder(ContentActionShape),
+                                                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+                                                ) {
+                                                    Text(term, fontSize = 13.sp, color = com.applemusicktv.ui.theme.AppPalette.primary,
+                                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            }
-                            // The wall itself: equal-width tiles per row, the label painted on the art.
-                            tiles.chunked(tileColumns).forEachIndexed { rowIndex, row ->
-                                item(key = "cat-row-$rowIndex") {
-                                    Row(Modifier.fillMaxWidth().padding(horizontal = pageHorizontalInset),
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                        row.forEach { cur ->
-                                            CategoryTile(cur.name, cur.artworkUrl, Modifier.weight(1f)) {
-                                                onCuratorClick(cur.id, cur.kind)
+                                // The wall itself: equal-width tiles per row, label painted on the art.
+                                tiles.chunked(tileColumns).forEachIndexed { rowIndex, row ->
+                                    item(key = "cat-row-$rowIndex") {
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = pageHorizontalInset),
+                                            horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                            row.forEach { cur ->
+                                                CategoryTile(cur.name, cur.artworkUrl, Modifier.weight(1f)) {
+                                                    onCuratorClick(cur.id, cur.kind)
+                                                }
                                             }
+                                            // Keep the last row on the same rhythm as the others.
+                                            repeat(tileColumns - row.size) { Spacer(Modifier.weight(1f)) }
                                         }
-                                        // Keep the last row on the same rhythm as the others.
-                                        repeat(tileColumns - row.size) { Spacer(Modifier.weight(1f)) }
                                     }
                                 }
-                            }
-                            // "探索更多" — the editorial link list from apple.com's Browse footer.
-                            // Each opens an editorial room via the "room" curator kind.
-                            item {
-                                Text(tr(R.string.msg_159), fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
-                                    color = com.applemusicktv.ui.theme.AppPalette.primary, modifier = Modifier.padding(start = pageHorizontalInset, end = pageHorizontalInset, top = 10.dp, bottom = 12.dp))
-                                // Triple(label, id, kind): rooms open editorial rooms, grouping opens a
-                                // catalog grouping (Music Videos), apple-curator opens a curator page.
-                                val links = listOf(
-                                    Triple(tr(R.string.msg_160), "1554941247", "apple-curator"),
-                                    Triple(tr(R.string.msg_161), "6503108310", "room"),
-                                    Triple(tr(R.string.msg_162), "6456176470", "room"),
-                                    Triple(tr(R.string.msg_163), "6456176472", "room"),
-                                    Triple(tr(R.string.msg_164), "6456176471", "room"),
-                                )
-                                Column(Modifier.padding(horizontal = pageHorizontalInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    links.forEach { (label, id, kind) ->
-                                        ExploreLink(label) { onCuratorClick(id, kind) }
+                                // "探索更多" — the editorial link list from apple.com's Browse footer.
+                                // Each opens an editorial room via the "room" curator kind.
+                                item {
+                                    Text(tr(R.string.msg_159), fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                                        color = com.applemusicktv.ui.theme.AppPalette.primary, modifier = Modifier.padding(start = pageHorizontalInset, end = pageHorizontalInset, top = 10.dp, bottom = 12.dp))
+                                    // Triple(label, id, kind): rooms open editorial rooms, grouping opens a
+                                    // catalog grouping (Music Videos), apple-curator opens a curator page.
+                                    val links = listOf(
+                                        Triple(tr(R.string.msg_160), "1554941247", "apple-curator"),
+                                        Triple(tr(R.string.msg_161), "6503108310", "room"),
+                                        Triple(tr(R.string.msg_162), "6456176470", "room"),
+                                        Triple(tr(R.string.msg_163), "6456176472", "room"),
+                                        Triple(tr(R.string.msg_164), "6456176471", "room"),
+                                    )
+                                    Column(Modifier.padding(horizontal = pageHorizontalInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        links.forEach { (label, id, kind) ->
+                                            ExploreLink(label) { onCuratorClick(id, kind) }
+                                        }
                                     }
                                 }
                             }

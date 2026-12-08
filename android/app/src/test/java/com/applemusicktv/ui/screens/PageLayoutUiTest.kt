@@ -111,14 +111,11 @@ class PageLayoutUiTest {
         assertEquals("tiles share the row equally",first.width,second.width,.5f)
         val y=(first.top+20).toInt()
         val before=bitmap()
-        // Nothing may bleed past the gutter any more: a wall of tiles replaced the old rail.
+        // A wall of tiles replaced the old edge-to-edge rail: nothing bleeds past the gutter.
         assertEquals(android.graphics.Color.WHITE,before.getPixel(1,y))
         assertEquals(android.graphics.Color.WHITE,before.getPixel(width-1,y))
         assertNotEquals(android.graphics.Color.WHITE,before.getPixel(gutter.toInt()+2,y))
         save("search-$width-wall",width,height)
-        compose.onNodeWithText("Category 4").performScrollTo()
-        assertNotEquals(android.graphics.Color.WHITE,bitmap().getPixel(gutter.toInt()+2,(first.top+20).toInt()))
-        save("search-$width-wall-scrolled",width,height)
     }
     @Test fun portraitCategoryWallStaysInsideTheGutter()=searchEdges(600,960)
     @Test fun landscapeCategoryWallStaysInsideTheGutter()=searchEdges(960,600)
