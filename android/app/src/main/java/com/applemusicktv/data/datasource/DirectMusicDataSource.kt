@@ -682,6 +682,8 @@ class DirectMusicDataSource @Inject constructor(private val api: DirectAppleApi)
                     id = n["id"] as? String ?: return@mapNotNull null,
                     title = a["name"] as? String ?: "",
                     artistName = a["artistName"] as? String ?: "",
+                    // "albums" | "singles" — the artist page splits Singles & EPs on this.
+                    type = n["type"] as? String ?: "albums",
                     artworkUrl = artwork(a),
                     artworkBgColor = (a["artwork"] as? Map<*, *>)?.get("bgColor") as? String,
                     releaseDate = a["releaseDate"] as? String,

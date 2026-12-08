@@ -23,6 +23,8 @@ data class ArtistDetailUiState(
     val musicVideos:    List<Song> = emptyList(),
     val latestRelease:  Album? = null,
     val albums:         List<Album> = emptyList(),
+    /** Apple files EPs as "singles"; the artist page gives them their own row. */
+    val singles:        List<Album> = emptyList(),
     val featuredAlbums: List<Album> = emptyList(),
     val similarArtists: List<SimilarArtistDto> = emptyList(),
     val error:          String? = null,
@@ -43,6 +45,7 @@ class ArtistDetailViewModel @Inject constructor(
     private fun load() = viewModelScope.launch {
         repo.getArtistFull(artistId)
             .onSuccess { d ->
+                val releases = d.albums.map(repo::albumFromDto)
                 _state.value = ArtistDetailUiState(
                     isLoading      = false,
                     name           = d.name,
@@ -52,7 +55,8 @@ class ArtistDetailViewModel @Inject constructor(
                     topSongs       = d.topSongs.map(repo::songFromDto),
                     musicVideos    = d.musicVideos.map(repo::songFromDto),
                     latestRelease  = d.latestRelease?.let(repo::albumFromDto),
-                    albums         = d.albums.map(repo::albumFromDto),
+                    albums         = releases.filterNot { it.type == "singles" },
+                    singles        = releases.filter { it.type == "singles" },
                     featuredAlbums = d.featuredAlbums.map(repo::albumFromDto),
                     similarArtists = d.similarArtists,
                 )

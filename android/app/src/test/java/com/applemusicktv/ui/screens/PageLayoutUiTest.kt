@@ -97,28 +97,31 @@ class PageLayoutUiTest {
             save("page-gutter-$w",w,900)
         }
     }
+    /** The category wall is a grid inside the page gutter, not an edge-to-edge rail. */
     private fun searchEdges(width:Int,height:Int) {
         val vm=search(SearchUiState(categories=listOf(CategoryGroup("Genres",(0..7).map {Curator("c$it","Category $it","multiroom",true,null)}))))
         mount(width,height) {SearchScreen(player(),vm=vm)}
-        assertRailsWidth(width)
-        val row=compose.onAllNodes(rail)[0]
-        val bounds=row.fetchSemanticsNode().boundsInRoot
-        val y=(bounds.top+30).toInt()
+        val gutter=minOf(120, if(width<=880) 40 else (width-880)/2+40).toFloat()
+        val columns=(((width - gutter*2) + 16) / 256).toInt().coerceIn(2,5)
+        val first=compose.onNodeWithText("Category 0").fetchSemanticsNode().boundsInRoot
+        val second=compose.onNodeWithText("Category 1").fetchSemanticsNode().boundsInRoot
+        val lastInRow=compose.onNodeWithText("Category ${columns-1}").fetchSemanticsNode().boundsInRoot
+        assertEquals("first tile starts at the page gutter",gutter,first.left,.5f)
+        assertEquals("last tile ends at the page gutter",width-gutter,lastInRow.right,.5f)
+        assertEquals("tiles share the row equally",first.width,second.width,.5f)
+        val y=(first.top+20).toInt()
         val before=bitmap()
+        // Nothing may bleed past the gutter any more: a wall of tiles replaced the old rail.
         assertEquals(android.graphics.Color.WHITE,before.getPixel(1,y))
-        assertNotEquals(android.graphics.Color.WHITE,before.getPixel(width-1,y))
-        val gutter=minOf(120, if(width<=880) 40 else (width-880)/2+40)
-        assertEquals(android.graphics.Color.WHITE,before.getPixel(gutter-2,y))
-        assertNotEquals(android.graphics.Color.WHITE,before.getPixel(gutter+2,y))
-        save("search-$width-initial",width,height)
-        row.performSemanticsAction(SemanticsActions.ScrollBy) {it(100f,0f)}
-        assertNotEquals(android.graphics.Color.WHITE,bitmap().getPixel(1,y))
-        save("search-$width-scrolled",width,height)
-        row.performSemanticsAction(SemanticsActions.ScrollBy) {it(-100f,0f)}
-        assertEquals(android.graphics.Color.WHITE,bitmap().getPixel(1,y))
+        assertEquals(android.graphics.Color.WHITE,before.getPixel(width-1,y))
+        assertNotEquals(android.graphics.Color.WHITE,before.getPixel(gutter.toInt()+2,y))
+        save("search-$width-wall",width,height)
+        compose.onNodeWithText("Category 4").performScrollTo()
+        assertNotEquals(android.graphics.Color.WHITE,bitmap().getPixel(gutter.toInt()+2,(first.top+20).toInt()))
+        save("search-$width-wall-scrolled",width,height)
     }
-    @Test fun portraitSearchStartsAtSharedGutterAndScrollsToBothScreenEdges()=searchEdges(600,960)
-    @Test fun landscapeSearchStartsAtSharedGutterAndScrollsToBothScreenEdges()=searchEdges(960,600)
+    @Test fun portraitCategoryWallStaysInsideTheGutter()=searchEdges(600,960)
+    @Test fun landscapeCategoryWallStaysInsideTheGutter()=searchEdges(960,600)
     @Test fun searchResultsAndRecentsAllUseFullWidthRailViewports() {
         val albums=(0..7).map {Album("a$it","Album $it","Artist",artworkUrl=null)}
         val artists=(0..7).map {Artist("r$it","Artist $it",null)}
@@ -126,7 +129,7 @@ class PageLayoutUiTest {
         val state=MutableStateFlow(SearchUiState(categories=listOf(CategoryGroup("Genres",curators))))
         val vm=search(state.value,(0..7).map {"Recent $it"});set(vm,"state",state);set(vm,"_state",state)
         mount(600,960) {SearchScreen(player(),vm=vm)}
-        assertTrue(compose.onAllNodes(rail).fetchSemanticsNodes().size>=2);assertRailsWidth(600)
+        assertTrue(compose.onAllNodes(rail).fetchSemanticsNodes().size>=1);assertRailsWidth(600)
         compose.runOnIdle {state.value=SearchUiState(query="test",results=SearchResults(albums=albums,artists=artists,playlists=albums,curators=curators))}
         for(index in 0..3) {
             compose.onAllNodes(vertical)[0].performScrollToIndex(index)

@@ -96,8 +96,8 @@ internal object MessageCatalog {
         R.string.msg_084 to ("字幕" to "Subtitles"),
         R.string.msg_085 to ("音轨 %1\$s" to "Audio track %1\$s"),
         R.string.msg_086 to ("正在播放" to "Now Playing"),
-        R.string.msg_087 to ("立即聆听" to "Listen Now"),
-        R.string.msg_088 to ("浏览" to "Browse"),
+        R.string.msg_087 to ("主页" to "Home"),
+        R.string.msg_088 to ("新发现" to "New"),
         R.string.msg_089 to ("资料库" to "Library"),
         R.string.msg_090 to ("搜索" to "Search"),
         R.string.msg_091 to ("无法加载此音乐类型" to "Could not load this genre"),
@@ -334,6 +334,7 @@ internal object MessageCatalog {
         R.string.msg_322 to ("为你打造的播放列表" to "Playlists Made for You"),
         R.string.msg_323 to ("最近添加" to "Recently Added"),
         R.string.msg_324 to ("未知" to "Unknown"),
+        R.string.msg_325 to ("单曲与EP" to "Singles & EPs"),
         R.string.playback_section to ("播放" to "Playback"),
     )
 }

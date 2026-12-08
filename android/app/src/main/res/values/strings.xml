@@ -87,8 +87,8 @@
     <string name="msg_084" formatted="false">"Subtitles"</string>
     <string name="msg_085" formatted="false">"Audio track %1$s"</string>
     <string name="msg_086" formatted="false">"Now Playing"</string>
-    <string name="msg_087" formatted="false">"Listen Now"</string>
-    <string name="msg_088" formatted="false">"Browse"</string>
+    <string name="msg_087" formatted="false">"Home"</string>
+    <string name="msg_088" formatted="false">"New"</string>
     <string name="msg_089" formatted="false">"Library"</string>
     <string name="msg_090" formatted="false">"Search"</string>
     <string name="msg_091" formatted="false">"Could not load this genre"</string>
@@ -325,6 +325,7 @@
     <string name="msg_322" formatted="false">"Playlists Made for You"</string>
     <string name="msg_323" formatted="false">"Recently Added"</string>
     <string name="msg_324" formatted="false">"Unknown"</string>
+    <string name="msg_325" formatted="false">"Singles &amp; EPs"</string>
     <string name="playback_section">Playback</string>
     <string name="phone_setup_unavailable">"Phone setup is unavailable. Check settings or restart the app."</string>
     <string name="phone_setup_starting">"Starting phone setup…"</string>

@@ -64,8 +64,9 @@ class TabTimingTest {
             }
         }
         compose.waitForIdle()
-        val home=compose.onNodeWithContentDescription("立即聆听").fetchSemanticsNode().boundsInRoot
-        val library=compose.onNodeWithContentDescription("资料库").fetchSemanticsNode().boundsInRoot
+        // Look labels up: they go through tr(), so the language the JVM starts in decides them.
+        val home=compose.onNodeWithContentDescription(TopNavTab.ListenNow.label).fetchSemanticsNode().boundsInRoot
+        val library=compose.onNodeWithContentDescription(TopNavTab.Library.label).fetchSemanticsNode().boundsInRoot
         val capsule=compose.onNodeWithTag("topNavCapsule").fetchSemanticsNode().boundsInRoot
         compose.mainClock.autoAdvance=false
         compose.runOnIdle {selected=TopNavTab.Library;nav.navigate("library")}

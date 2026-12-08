@@ -139,6 +139,8 @@ export function normaliseAlbum(a: any) {
     id:             a.id,
     title:          attr.name ?? "Unknown",
     artistName:     attr.artistName ?? "",
+    // "albums" | "singles" — the artist page splits Singles & EPs on this.
+    type:           a.type ?? "albums",
     artworkUrl:     artworkUrl(a),
     artworkBgColor: attr.artwork?.bgColor ?? a.relationships?.catalog?.data?.[0]?.attributes?.artwork?.bgColor ?? null,
     releaseDate:    attr.releaseDate ?? null,

@@ -409,9 +409,17 @@ fun SearchScreen(playerVm: PlayerViewModel, onAlbumClick: (String) -> Unit = {},
                     Text(tr(R.string.msg_156), color = com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFF8E8E93), Color(0xFFA3A3AA)), fontSize = 16.sp)
                 }
                 state.query.isBlank() -> {
-                    // Category tiles + recents when not searching
-                    if (state.categories.isNotEmpty() || recents.isNotEmpty()) {
-                        LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(24.dp), contentPadding = PaddingValues(top = 4.dp, bottom = 102.dp)) {
+                    // iOS-style category wall: one flat grid of big colour tiles. The old
+                    // layout stacked three small cards under an English heading ("Genres",
+                    // "Moods & Activities", "Decades"), which read as a list and left the
+                    // headings untranslated. Apple puts the label on the artwork itself, so
+                    // every group is flattened into the same wall here.
+                    val tiles = state.categories.flatMap { it.items }
+                    if (tiles.isNotEmpty() || recents.isNotEmpty()) {
+                        val available = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - pageHorizontalInset * 2
+                        // 2 columns on a phone, one more every ~256dp — a car screen shows 3-4.
+                        val tileColumns = ((available + 16.dp) / 256.dp).toInt().coerceIn(2, 5)
+                        LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(top = 4.dp, bottom = 102.dp)) {
                             // Recent searches first — retyping on a remote is the slow part.
                             if (recents.isNotEmpty()) {
                                 item {
@@ -430,7 +438,7 @@ fun SearchScreen(playerVm: PlayerViewModel, onAlbumClick: (String) -> Unit = {},
                                         }
                                     }
                                     Spacer(Modifier.height(10.dp))
-                                    LazyRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = pageHorizontalInset, vertical = 12.dp)) {
+                                    LazyRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = pageHorizontalInset, vertical = 6.dp)) {
                                         items(recents, key = { it }) { term ->
                                             Surface(
                                                 onClick = { vm.runRecent(term) },
@@ -447,16 +455,18 @@ fun SearchScreen(playerVm: PlayerViewModel, onAlbumClick: (String) -> Unit = {},
                                     }
                                 }
                             }
-                            // Genre / mood / decade tiles — Apple's "按音乐类型浏览" grid.
-                            state.categories.forEach { group ->
-                                item {
-                                    Text(group.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = com.applemusicktv.ui.theme.AppPalette.primary, modifier = Modifier.padding(start = pageHorizontalInset, end = pageHorizontalInset, bottom = 10.dp))
-                                    // vertical contentPadding so the focused tile's border/glow isn't
-                                    // sliced at the row's top/bottom edge.
-                                    LazyRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(horizontal = pageHorizontalInset, vertical = 12.dp)) {
-                                        items(group.items, key = { it.id }) { cur ->
-                                            CategoryTile(cur.name, cur.artworkUrl) { onCuratorClick(cur.id, cur.kind) }
+                            // The wall itself: equal-width tiles per row, the label painted on the art.
+                            tiles.chunked(tileColumns).forEachIndexed { rowIndex, row ->
+                                item(key = "cat-row-$rowIndex") {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = pageHorizontalInset),
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                        row.forEach { cur ->
+                                            CategoryTile(cur.name, cur.artworkUrl, Modifier.weight(1f)) {
+                                                onCuratorClick(cur.id, cur.kind)
+                                            }
                                         }
+                                        // Keep the last row on the same rhythm as the others.
+                                        repeat(tileColumns - row.size) { Spacer(Modifier.weight(1f)) }
                                     }
                                 }
                             }
@@ -464,7 +474,7 @@ fun SearchScreen(playerVm: PlayerViewModel, onAlbumClick: (String) -> Unit = {},
                             // Each opens an editorial room via the "room" curator kind.
                             item {
                                 Text(tr(R.string.msg_159), fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
-                                    color = com.applemusicktv.ui.theme.AppPalette.primary, modifier = Modifier.padding(start = pageHorizontalInset, end = pageHorizontalInset, top = 4.dp, bottom = 12.dp))
+                                    color = com.applemusicktv.ui.theme.AppPalette.primary, modifier = Modifier.padding(start = pageHorizontalInset, end = pageHorizontalInset, top = 10.dp, bottom = 12.dp))
                                 // Triple(label, id, kind): rooms open editorial rooms, grouping opens a
                                 // catalog grouping (Music Videos), apple-curator opens a curator page.
                                 val links = listOf(
@@ -563,25 +573,26 @@ private fun CuratorCard(cur: Curator, size: Int = 130, onClick: () -> Unit) {
 /** Colourful category tile (genre/mood/decade) — editorial art with label on a scrim. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun CategoryTile(name: String, artworkUrl: String?, onClick: () -> Unit) {
+private fun CategoryTile(name: String, artworkUrl: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
         colors = ClickableSurfaceDefaults.colors(containerColor = com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFFF5F5F7), Color(0xFF222225)), focusedContainerColor = com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFFF5F5F7), Color(0xFF222225))),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
         border = ClickableSurfaceDefaults.border(focusedBorder = Border.None),
-        modifier = Modifier.width(180.dp).height(110.dp),
+        // Width comes from the row (equal shares); Apple's tiles are a little wider than 16:9.
+        modifier = modifier.aspectRatio(1.9f),
     ) {
-        Box(Modifier.fillMaxSize().focusedArtworkBorder(RoundedCornerShape(12.dp))) {
+        Box(Modifier.fillMaxSize().focusedArtworkBorder(RoundedCornerShape(14.dp))) {
             if (artworkUrl != null) AsyncImage(
                 model = artworkUrl, contentDescription = name,
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
             )
             Box(Modifier.fillMaxSize().background(
-                Brush.verticalGradient(0f to Color(0x22000000), 1f to Color(0xCC000000)),
+                Brush.verticalGradient(0f to Color(0x11000000), 0.55f to Color(0x26000000), 1f to Color(0xBB000000)),
             ))
-            Text(name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White,
-                maxLines = 2, modifier = Modifier.align(Alignment.BottomStart).padding(12.dp))
+            Text(name, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                maxLines = 2, modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 14.dp, vertical = 12.dp))
         }
     }
 }

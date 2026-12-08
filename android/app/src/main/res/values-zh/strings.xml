@@ -87,8 +87,8 @@
     <string name="msg_084" formatted="false">"字幕"</string>
     <string name="msg_085" formatted="false">"音轨 %1$s"</string>
     <string name="msg_086" formatted="false">"正在播放"</string>
-    <string name="msg_087" formatted="false">"立即聆听"</string>
-    <string name="msg_088" formatted="false">"浏览"</string>
+    <string name="msg_087" formatted="false">"主页"</string>
+    <string name="msg_088" formatted="false">"新发现"</string>
     <string name="msg_089" formatted="false">"资料库"</string>
     <string name="msg_090" formatted="false">"搜索"</string>
     <string name="msg_091" formatted="false">"无法加载此音乐类型"</string>
@@ -325,6 +325,7 @@
     <string name="msg_322" formatted="false">"为你打造的播放列表"</string>
     <string name="msg_323" formatted="false">"最近添加"</string>
     <string name="msg_324" formatted="false">"未知"</string>
+    <string name="msg_325" formatted="false">"单曲与EP"</string>
     <string name="playback_section">播放</string>
     <string name="phone_setup_unavailable">"手机配置服务未启动，请检查设置或重启应用"</string>
     <string name="phone_setup_starting">"正在启动手机配置服务…"</string>

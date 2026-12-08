@@ -150,6 +150,12 @@ fun ArtistDetailScreen(
                 item { SectionTitle(tr(R.string.msg_070)) }
                 tabReturnItem(firstInteractive.claim()) { AlbumRow(state.albums, onAlbumClick) }
             }
+            // Singles & EPs — Apple keeps them out of the album row; before this the page
+            // dropped them entirely because every release parsed as an album.
+            if (state.singles.isNotEmpty()) {
+                item { SectionTitle(tr(R.string.msg_325)) }
+                tabReturnItem(firstInteractive.claim()) { AlbumRow(state.singles, onAlbumClick) }
+            }
             if (state.featuredAlbums.isNotEmpty()) {
                 item { SectionTitle(tr(R.string.msg_102)) }
                 tabReturnItem(firstInteractive.claim()) { AlbumRow(state.featuredAlbums, onAlbumClick) }

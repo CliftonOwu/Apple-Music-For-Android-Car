@@ -59,10 +59,12 @@ class AppLanguageTest {
     }
     @Test fun enumLabelsResolveAtReadTimeInsteadOfStayingInTheStartupLanguage() {
         AppLanguage.select(LanguageChoice.Chinese)
-        assertEquals("立即聆听",TopNavTab.ListenNow.label)
+        assertEquals("主页",TopNavTab.ListenNow.label)
+        assertEquals("新发现",TopNavTab.Browse.label)
         assertEquals("标准",FluidQuality.STANDARD.label)
         AppLanguage.select(LanguageChoice.English)
-        assertEquals("Listen Now",TopNavTab.ListenNow.label)
+        assertEquals("Home",TopNavTab.ListenNow.label)
+        assertEquals("New",TopNavTab.Browse.label)
         assertEquals("Standard",FluidQuality.STANDARD.label)
         assertEquals("Shuffle",PlaybackOrder.Shuffle.label)
     }

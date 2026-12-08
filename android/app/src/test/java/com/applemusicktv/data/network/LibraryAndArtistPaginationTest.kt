@@ -48,4 +48,19 @@ class LibraryAndArtistPaginationTest {
         assertEquals(listOf("a", "b"), source.artistFull("artist").getOrThrow().albums.map { it.id })
     }
 
+    /** The artist page splits Singles & EPs off the album row, so the type has to survive parsing. */
+    @Test fun artistFullKeepsSinglesApartFromAlbums() = runBlocking {
+        val source = source { method, _ -> when (method) {
+            "catalogArtistFull" -> mapOf("data" to listOf(mapOf("id" to "artist", "attributes" to mapOf("name" to "Artist"),
+                "views" to mapOf("full-albums" to mapOf("data" to listOf(
+                    mapOf("id" to "lp", "type" to "albums", "attributes" to mapOf("name" to "LP")),
+                    mapOf("id" to "ep", "type" to "singles", "attributes" to mapOf("name" to "EP")),
+                ))))))
+            else -> error(method)
+        } }
+        val releases = source.artistFull("artist").getOrThrow().albums
+        assertEquals(listOf("lp", "ep"), releases.map { it.id })
+        assertEquals(listOf("albums", "singles"), releases.map { it.type })
+    }
+
 }
