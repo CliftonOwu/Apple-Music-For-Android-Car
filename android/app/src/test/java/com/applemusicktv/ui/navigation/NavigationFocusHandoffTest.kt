@@ -118,7 +118,7 @@ class NavigationFocusHandoffTest {
         mount();open("album-cover")
         compose.runOnIdle {failed=true}
         compose.runOnIdle {assertFalse(returns.contentFocusHandoff);tabs.getValue(TopNavTab.ListenNow).requestFocus()}
-        val tab=compose.onNodeWithContentDescription("立即聆听")
+        val tab=compose.onNodeWithContentDescription(TopNavTab.ListenNow.label)
         val bounds=tab.fetchSemanticsNode().boundsInRoot
         assertTrue("tab must still be laid out, bounds=$bounds", bounds.width>0f && bounds.height>0f)
         tab.assertIsFocused()
