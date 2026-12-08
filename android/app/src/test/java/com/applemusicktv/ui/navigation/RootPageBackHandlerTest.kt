@@ -105,6 +105,7 @@ class RootPageBackHandlerTest {
                                 onRequestExit = { exitRequests++ },
                             )
                         }
+                        BackHandler(childOpen) { childOpen = false }
                         Text("home")
                     }
                 }
@@ -136,6 +137,16 @@ class RootPageBackHandlerTest {
         )
         back()
         compose.runOnIdle { assertEquals(0, jumps); assertEquals(1, exitRequests) }
+    }
+
+    /** A menu or editor on a root page keeps priority: back closes it before the page moves. */
+    @Test fun anOpenChildStillClosesBeforeThePageTops() {
+        mountWithList(InputMode.Touch, 7 to pageList(vertical = true, scrolled = true))
+        compose.runOnIdle { childOpen = true }
+        back()
+        compose.runOnIdle { assertEquals(0, jumps); assertFalse(childOpen); assertEquals(0, exitRequests) }
+        back()
+        compose.runOnIdle { assertEquals(1, jumps); assertEquals(0, exitRequests) }
     }
 
     @Test fun remoteKeepsFocusingTheTabAndAlsoTopsThePage() {
