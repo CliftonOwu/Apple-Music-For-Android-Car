@@ -27,6 +27,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.applemusicktv.ui.auth.AppleWebSignInActivity
 import com.applemusicktv.ui.viewmodel.OnboardingState
 import com.applemusicktv.ui.viewmodel.OnboardingViewModel
 import com.applemusicktv.util.QrCode
@@ -40,16 +43,31 @@ fun OnboardingScreen(vm: OnboardingViewModel, onDone: () -> Unit, modifier: Modi
         vm.startMutPolling()
         onDispose { vm.stopMutPolling() }
     }
+    val context = LocalContext.current
+    // The sign-in screen only reports a token; verifying and saving stays on this side so
+    // there is exactly one place that decides whether a token is good enough to keep.
+    val signIn = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val token = result.data?.getStringExtra(AppleWebSignInActivity.EXTRA_TOKEN)
+        if (result.resultCode == android.app.Activity.RESULT_OK && token != null) vm.acceptLoginToken(token)
+    }
     OnboardingContent(state, onStart = {
         keyboard?.hide()
         vm.finish()
         onDone()
+    }, onAppleSignIn = {
+        keyboard?.hide()
+        signIn.launch(android.content.Intent(context, AppleWebSignInActivity::class.java))
     }, modifier = modifier)
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-internal fun OnboardingContent(state: OnboardingState, onStart: () -> Unit, modifier: Modifier = Modifier) {
+internal fun OnboardingContent(
+    state: OnboardingState,
+    onStart: () -> Unit,
+    onAppleSignIn: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val primaryFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
@@ -94,19 +112,41 @@ internal fun OnboardingContent(state: OnboardingState, onStart: () -> Unit, modi
                         color = if (state.hasMut) Color(0xFF248A3D) else com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFF6E6E73), Color(0xFFB1B1B8)))
                 }
                 Spacer(Modifier.height(4.dp))
-                Surface(
-                    onClick = onStart,
-                    modifier = Modifier.width(208.dp).height(52.dp).focusRequester(primaryFocus),
-                    shape = ClickableSurfaceDefaults.shape(ContentActionShape),
-                    colors = com.applemusicktv.ui.components.contentActionColors(Color(0xFFFA233B)),
-                    border = com.applemusicktv.ui.components.contentActionBorder(),
-                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f),
-                    glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow.None),
-                ) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(if (state.hasMut) tr(R.string.msg_176) else if (state.tokenStored) tr(R.string.msg_177) else tr(R.string.msg_178), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White)
+                // Two ways in, side by side so the pair still fits a 540dp-tall display:
+                // sign in with the Apple account right here, or let the phone hand over a
+                // token. Both end up storing the same media user token.
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        onClick = onStart,
+                        modifier = Modifier.weight(1f, fill = false).widthIn(max = 208.dp).height(52.dp).focusRequester(primaryFocus),
+                        shape = ClickableSurfaceDefaults.shape(ContentActionShape),
+                        colors = com.applemusicktv.ui.components.contentActionColors(Color(0xFFFA233B)),
+                        border = com.applemusicktv.ui.components.contentActionBorder(),
+                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f),
+                        glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow.None),
+                    ) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(if (state.hasMut) tr(R.string.msg_176) else if (state.tokenStored) tr(R.string.msg_177) else tr(R.string.msg_178), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White)
+                        }
+                    }
+                    Surface(
+                        onClick = onAppleSignIn,
+                        modifier = Modifier.weight(1f, fill = false).widthIn(max = 208.dp).height(52.dp),
+                        shape = ClickableSurfaceDefaults.shape(ContentActionShape),
+                        colors = com.applemusicktv.ui.components.contentActionColors(
+                            com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFFE8E8ED), Color(0xFF38383D))),
+                        border = com.applemusicktv.ui.components.contentActionBorder(),
+                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f),
+                        glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow.None),
+                    ) {
+                        Box(Modifier.fillMaxSize().padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                            Text(tr(R.string.msg_326), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                                color = com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFF1D1D1F), Color(0xFFF5F5F7)))
+                        }
                     }
                 }
+                Text(tr(R.string.msg_327), fontSize = 12.sp,
+                    color = com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFF6E6E73), Color(0xFFB1B1B8)))
                 Text(tr(R.string.msg_179), fontSize = 12.sp, color = com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFF8E8E93), Color(0xFFA3A3AA)))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {

@@ -326,6 +326,13 @@
     <string name="msg_323" formatted="false">"Recently Added"</string>
     <string name="msg_324" formatted="false">"Unknown"</string>
     <string name="msg_325" formatted="false">"Singles &amp; EPs"</string>
+    <string name="msg_326" formatted="false">"Sign in with Apple"</string>
+    <string name="msg_327" formatted="false">"Sign in with your Apple account right here - no token to copy or paste."</string>
+    <string name="msg_328" formatted="false">"Sign in with your Apple account below; this screen returns by itself when it finishes."</string>
+    <string name="msg_329" formatted="false">"Signed in; verifying the account…"</string>
+    <string name="msg_330" formatted="false">"Close"</string>
+    <string name="msg_331" formatted="false">"Reload"</string>
+    <string name="msg_332" formatted="false">"Sign out"</string>
     <string name="playback_section">Playback</string>
     <string name="phone_setup_unavailable">"Phone setup is unavailable. Check settings or restart the app."</string>
     <string name="phone_setup_starting">"Starting phone setup…"</string>

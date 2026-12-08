@@ -335,6 +335,13 @@ internal object MessageCatalog {
         R.string.msg_323 to ("最近添加" to "Recently Added"),
         R.string.msg_324 to ("未知" to "Unknown"),
         R.string.msg_325 to ("单曲与EP" to "Singles & EPs"),
+        R.string.msg_326 to ("用 Apple 账号登录" to "Sign in with Apple"),
+        R.string.msg_327 to ("在本机直接登录 Apple 账号，不用再复制粘贴令牌。" to "Sign in with your Apple account right here - no token to copy or paste."),
+        R.string.msg_328 to ("请在下方页面用 Apple 账号登录，登录成功后会自动返回。" to "Sign in with your Apple account below; this screen returns by itself when it finishes."),
+        R.string.msg_329 to ("已登录，正在验证账号…" to "Signed in; verifying the account…"),
+        R.string.msg_330 to ("关闭" to "Close"),
+        R.string.msg_331 to ("重新加载" to "Reload"),
+        R.string.msg_332 to ("退出登录" to "Sign out"),
         R.string.playback_section to ("播放" to "Playback"),
     )
 }

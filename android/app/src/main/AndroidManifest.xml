@@ -39,6 +39,15 @@
             android:launchMode="singleTask">
         </activity>
 
+        <!-- Apple ID sign-in happens in a plain WebView pointed at music.apple.com. -->
+        <activity
+            android:name=".ui.auth.AppleWebSignInActivity"
+            android:theme="@style/Theme.AppleMusicTV"
+            android:exported="false"
+            android:label="Apple Music Car"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
+            android:windowSoftInputMode="adjustResize" />
+
         <activity-alias android:name=".RedLauncher" android:targetActivity=".MainActivity"
             android:enabled="true" android:exported="true" android:label="Apple Music Car" android:icon="@mipmap/ic_launcher">
             <intent-filter>

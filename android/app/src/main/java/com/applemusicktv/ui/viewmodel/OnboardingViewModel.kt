@@ -77,6 +77,32 @@ class OnboardingViewModel @Inject constructor(
 
     fun stopMutPolling() { mutPollJob?.cancel(); mutPollJob = null }
 
+    /**
+     * A token handed over by the in-app Apple sign-in.
+     *
+     * It is the same `media-user-token` value the phone page saves, so it goes through
+     * exactly the same gate: saved only after Apple's API accepts it, using the stored
+     * token to prove the account is real rather than trusting the browser.
+     */
+    fun acceptLoginToken(rawToken: String) {
+        val token = rawToken.trim()
+        if (token.length !in 20..8192 || token.any { it.isWhitespace() }) return
+        viewModelScope.launch {
+            _tokenState.value = OnboardingState(phoneUrl = webServer.serverUrl(), checking = true, tokenStored = true)
+            when (tokenVerifier.verify(token)) {
+                com.applemusicktv.data.auth.TokenVerification.Valid -> {
+                    mutPrefs.setMUT(token)
+                    mutPrefs.markVerified(token)
+                    _tokenState.value = OnboardingState(webServer.serverUrl(), hasMut = true, tokenStored = true)
+                }
+                com.applemusicktv.data.auth.TokenVerification.Invalid ->
+                    _tokenState.value = OnboardingState(webServer.serverUrl(), tokenStored = false, tokenError = tr(R.string.msg_078))
+                com.applemusicktv.data.auth.TokenVerification.Unavailable ->
+                    _tokenState.value = OnboardingState(webServer.serverUrl(), tokenStored = false, tokenError = tr(R.string.msg_079))
+            }
+        }
+    }
+
     fun finish() {
         stopMutPolling()
         onboarding.markCompleted()

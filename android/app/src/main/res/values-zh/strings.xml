@@ -326,6 +326,13 @@
     <string name="msg_323" formatted="false">"最近添加"</string>
     <string name="msg_324" formatted="false">"未知"</string>
     <string name="msg_325" formatted="false">"单曲与EP"</string>
+    <string name="msg_326" formatted="false">"用 Apple 账号登录"</string>
+    <string name="msg_327" formatted="false">"在本机直接登录 Apple 账号，不用再复制粘贴令牌。"</string>
+    <string name="msg_328" formatted="false">"请在下方页面用 Apple 账号登录，登录成功后会自动返回。"</string>
+    <string name="msg_329" formatted="false">"已登录，正在验证账号…"</string>
+    <string name="msg_330" formatted="false">"关闭"</string>
+    <string name="msg_331" formatted="false">"重新加载"</string>
+    <string name="msg_332" formatted="false">"退出登录"</string>
     <string name="playback_section">播放</string>
     <string name="phone_setup_unavailable">"手机配置服务未启动，请检查设置或重启应用"</string>
     <string name="phone_setup_starting">"正在启动手机配置服务…"</string>
