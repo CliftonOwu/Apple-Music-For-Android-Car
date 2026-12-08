@@ -333,6 +333,10 @@
     <string name="msg_330" formatted="false">"关闭"</string>
     <string name="msg_331" formatted="false">"重新加载"</string>
     <string name="msg_332" formatted="false">"退出登录"</string>
+    <string name="msg_333" formatted="false">"没找到账号凭证（%1$s）。请确认已在下方登录完成，再点「完成登录」。当前页面：%2$s"</string>
+    <string name="msg_334" formatted="false">"完成登录"</string>
+    <string name="msg_335" formatted="false">"正在读取账号信息…"</string>
+    <string name="msg_336" formatted="false">"cookie %1$s，存储 %2$s"</string>
     <string name="playback_section">播放</string>
     <string name="phone_setup_unavailable">"手机配置服务未启动，请检查设置或重启应用"</string>
     <string name="phone_setup_starting">"正在启动手机配置服务…"</string>

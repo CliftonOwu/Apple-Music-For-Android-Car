@@ -44,6 +44,13 @@ class MediaUserTokenCookieTest {
         assertNull(mediaUserTokenFromCookieHeader("media-user-token=short"))
     }
 
+    @Test fun aLiteralPlusSurvivesThePercentDecoding() {
+        // URLDecoder treats `+` as a space; the token would then look like it has a hole in
+        // it and be thrown away, which is a silent sign-in failure.
+        val withPlus = "A".repeat(39) + "+"
+        assertEquals(withPlus, mediaUserTokenFromCookieHeader("media-user-token=" + withPlus))
+    }
+
     @Test fun aValueCarryingWhitespaceIsRejected() {
         // Encoded CR/LF would be a header-splitting attempt, not a token.
         assertNull(mediaUserTokenFromCookieHeader("media-user-token=" + "A".repeat(39) + "%0A"))

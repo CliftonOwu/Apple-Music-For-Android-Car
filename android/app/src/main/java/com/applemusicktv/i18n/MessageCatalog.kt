@@ -342,6 +342,10 @@ internal object MessageCatalog {
         R.string.msg_330 to ("关闭" to "Close"),
         R.string.msg_331 to ("重新加载" to "Reload"),
         R.string.msg_332 to ("退出登录" to "Sign out"),
+        R.string.msg_333 to ("没找到账号凭证（%1$s）。请确认已在下方登录完成，再点「完成登录」。当前页面：%2$s" to "No account credential found (%1$s). Finish signing in below, then tap Finish sign-in. Current page: %2$s"),
+        R.string.msg_334 to ("完成登录" to "Finish sign-in"),
+        R.string.msg_335 to ("正在读取账号信息…" to "Reading the account details…"),
+        R.string.msg_336 to ("cookie %1$s，存储 %2$s" to "cookie %1$s, storage %2$s"),
         R.string.playback_section to ("播放" to "Playback"),
     )
 }

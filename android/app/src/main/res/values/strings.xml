@@ -333,6 +333,10 @@
     <string name="msg_330" formatted="false">"Close"</string>
     <string name="msg_331" formatted="false">"Reload"</string>
     <string name="msg_332" formatted="false">"Sign out"</string>
+    <string name="msg_333" formatted="false">"No account credential found (%1$s). Finish signing in below, then tap Finish sign-in. Current page: %2$s"</string>
+    <string name="msg_334" formatted="false">"Finish sign-in"</string>
+    <string name="msg_335" formatted="false">"Reading the account details…"</string>
+    <string name="msg_336" formatted="false">"cookie %1$s, storage %2$s"</string>
     <string name="playback_section">Playback</string>
     <string name="phone_setup_unavailable">"Phone setup is unavailable. Check settings or restart the app."</string>
     <string name="phone_setup_starting">"Starting phone setup…"</string>
