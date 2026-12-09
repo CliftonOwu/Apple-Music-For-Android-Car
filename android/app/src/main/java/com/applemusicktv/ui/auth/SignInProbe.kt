@@ -86,7 +86,7 @@ internal fun cookieNamesIn(header: String?): List<String> {
     }
 }
 
-private fun acceptableToken(raw: String): String? {
+internal fun acceptableToken(raw: String): String? {
     if (raw.isEmpty()) return null
     // A cookie value is percent-encoded, but `+` is a literal here, not a space: the
     // form-decoding that URLDecoder does would turn every `+` in the token into a space

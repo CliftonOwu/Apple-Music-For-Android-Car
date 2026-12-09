@@ -1,5 +1,6 @@
 package com.applemusicktv.ui.auth
 
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
@@ -15,7 +16,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import com.applemusicktv.R
 import com.applemusicktv.i18n.AppLanguage
-import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
@@ -29,13 +29,20 @@ import org.mozilla.geckoview.GeckoView
  * build: there is no provider to bind to, `WebView()` throws immediately, and no amount
  * of retrying on our side can create one. Gecko is a full browser, so it is big and slow
  * to start - it is a fallback for exactly that case, never the first choice.
+ *
+ * GeckoView 136 has no public JavaScript-evaluation API, so this screen does not poll the
+ * page. A tiny built-in WebExtension runs a content script on music.apple.com and sends
+ * the token to [GeckoSignInBridge] over native messaging instead.
  */
 class AppleGeckoSignInActivity : ComponentActivity() {
 
     companion object {
         private const val TAG = "GeckoSignIn"
         private const val START_URL = "https://music.apple.com/"
-        private const val POLL_MS = 900L
+        private const val EXTENSION_URL = "resource://android/assets/gecko_signin/"
+        private const val EXTENSION_ID = "signin@apple-music-car"
+        private const val NATIVE_APP = "browser"
+        private const val INITIAL_WINDOW_MS = 3_500L
         private const val UA =
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:128.0) Gecko/20100101 Firefox/128.0"
 
@@ -48,16 +55,9 @@ class AppleGeckoSignInActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var captured = false
     private var firstLookDone = false
+    private var initialTokenFound = false
     private var pendingToken: String? = null
-    private var lastReport = ""
-
-    private val watch = object : Runnable {
-        override fun run() {
-            if (captured || isFinishing) return
-            probe()
-            handler.postDelayed(this, POLL_MS)
-        }
-    }
+    private val bridge = GeckoSignInBridge { token -> onBridgeToken(token) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -112,8 +112,11 @@ class AppleGeckoSignInActivity : ComponentActivity() {
         setContentView(content)
         onBackPressedDispatcher.addCallback { cancel() }
 
+        installBridge()
         session?.loadUri(START_URL)
-        handler.postDelayed(watch, POLL_MS)
+        // Tokens found during this first window are treated as "already signed in": show
+        // them and wait for a tap instead of closing the screen under the user's finger.
+        handler.postDelayed({ firstLookDone = true }, INITIAL_WINDOW_MS)
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
@@ -132,70 +135,71 @@ class AppleGeckoSignInActivity : ComponentActivity() {
         ).apply { marginStart = dp(10) }
     }
 
-    private fun probe() {
-        val s = session ?: return
-        runCatching { s.evaluateJS(PROBE_JS) }.getOrNull()?.let { result ->
-            result.accept { value ->
-                if (captured) return@accept
-                onProbe(value as? String)
-            }
-        }
+    /**
+     * Installs the bundled content script once and attaches the native-message receiver to
+     * this session. Failure is reported on screen but does not take the browser down: the
+     * user can still open the page and copy a token manually.
+     */
+    private fun installBridge() {
+        val rt = runtime ?: return
+        rt.getWebExtensionController()
+            .ensureBuiltIn(EXTENSION_URL, EXTENSION_ID)
+            .accept({ extension ->
+                session?.getWebExtensionController()
+                    ?.setMessageDelegate(extension, bridge, NATIVE_APP)
+            }, { failure ->
+                val reason = failure.javaClass.simpleName + ": " + (failure.message ?: "")
+                Log.w(TAG, "sign-in bridge unavailable: $reason")
+                if (::status.isInitialized && !captured) {
+                    status.text = AppLanguage.text(
+                        R.string.msg_333,
+                        failure.javaClass.simpleName,
+                        START_URL,
+                    )
+                }
+            })
     }
 
-    private fun onProbe(raw: String?) {
-        val snapshot = probeSnapshot(raw) ?: return
-        lastReport = describeProbe(snapshot)
-        val token = tokenFromProbe(snapshot)
-        // The first look happens before the user can have signed in, so a token found then
-        // means the device was already signed in: say so instead of closing the screen
-        // under their finger.
-        if (!firstLookDone) {
-            firstLookDone = true
-            if (token != null) {
+    private fun onBridgeToken(raw: String) {
+        runOnUiThread {
+            if (captured) return@runOnUiThread
+            val token = acceptableToken(raw) ?: return@runOnUiThread
+
+            // The first token can only be an account that was already signed in on this
+            // device. Keep it pending until the user confirms, so the screen does not look
+            // like it opened and immediately quit.
+            if (!firstLookDone) {
+                initialTokenFound = true
                 pendingToken = token
                 status.text = AppLanguage.text(R.string.msg_337)
+                return@runOnUiThread
             }
-            return
+            if (initialTokenFound && token == pendingToken) return@runOnUiThread
+            deliver(token)
         }
-        if (pendingToken == null && token != null) deliver(token)
     }
 
     private fun forceCapture() {
         if (captured) return
         pendingToken?.let { deliver(it); return }
-        status.text = AppLanguage.text(R.string.msg_335)
-        firstLookDone = true
-        val s = session
-        if (s == null) {
-            status.text = AppLanguage.text(R.string.msg_333, lastReport.ifEmpty { "-" }, "-")
-            return
-        }
-        runCatching { s.evaluateJS(PROBE_JS) }.getOrNull()?.accept { value ->
-            val snapshot = probeSnapshot(value as? String)
-            val token = snapshot?.let { tokenFromProbe(it) }
-            if (token != null) deliver(token)
-            else status.text = AppLanguage.text(
-                R.string.msg_333,
-                snapshot?.let { describeProbe(it) } ?: lastReport.ifEmpty { "-" },
-                START_URL,
-            )
-        } ?: run {
-            status.text = AppLanguage.text(R.string.msg_333, lastReport.ifEmpty { "-" }, START_URL)
-        }
+        status.text = AppLanguage.text(R.string.msg_333, "-", START_URL)
     }
 
     private fun deliver(token: String) {
         if (captured) return
         captured = true
-        handler.removeCallbacks(watch)
+        handler.removeCallbacksAndMessages(null)
         status.text = AppLanguage.text(R.string.msg_329)
-        setResult(RESULT_OK, android.content.Intent().putExtra(AppleWebSignInActivity.EXTRA_TOKEN, token))
+        setResult(
+            RESULT_OK,
+            Intent().putExtra(AppleWebSignInActivity.EXTRA_TOKEN, token),
+        )
         finish()
     }
 
     private fun cancel() {
         captured = true
-        handler.removeCallbacks(watch)
+        handler.removeCallbacksAndMessages(null)
         setResult(RESULT_CANCELED)
         finish()
     }
@@ -229,7 +233,7 @@ class AppleGeckoSignInActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(watch)
+        handler.removeCallbacksAndMessages(null)
         session?.let { s ->
             runCatching { s.close() }
             session = null
