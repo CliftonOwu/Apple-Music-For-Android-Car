@@ -24,3 +24,8 @@
 -keep class org.mozilla.geckoview.** { *; }
 -keepclassmembers class org.mozilla.geckoview.** { *; }
 -dontwarn org.mozilla.geckoview.**
+
+# GeckoView 136 pulls SnakeYAML in for its add-on manifest parser. SnakeYAML has an
+# optional JavaBeans introspection path; Android has no java.beans, and GeckoView never
+# asks for that path, so the missing classes are expected rather than a packaging bug.
+-dontwarn java.beans.**
