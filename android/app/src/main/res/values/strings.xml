@@ -337,6 +337,9 @@
     <string name="msg_334" formatted="false">"Finish sign-in"</string>
     <string name="msg_335" formatted="false">"Reading the account details…"</string>
     <string name="msg_336" formatted="false">"cookie %1$s, storage %2$s"</string>
+    <string name="msg_337" formatted="false">"This device is already signed in to an Apple account. Tap Finish sign-in to continue, or Sign out to use another account."</string>
+    <string name="msg_339" formatted="false">"The sign-in page could not start: %1$s (device ABI %2$s)"</string>
+    <string name="msg_340" formatted="false">"Starting the built-in browser engine; the first launch takes a while…"</string>
     <string name="playback_section">Playback</string>
     <string name="phone_setup_unavailable">"Phone setup is unavailable. Check settings or restart the app."</string>
     <string name="phone_setup_starting">"Starting phone setup…"</string>

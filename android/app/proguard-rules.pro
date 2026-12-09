@@ -17,3 +17,10 @@
 
 # Local FFmpeg jar has no bundled consumer rules; its JNI library resolves these names.
 -keep class androidx.media3.decoder.ffmpeg.** { *; }
+
+
+# GeckoView: the Java layer is driven from native code, so nothing may be renamed or
+# stripped. R8 also sees optional platform classes it cannot resolve on minSdk 23.
+-keep class org.mozilla.geckoview.** { *; }
+-keepclassmembers class org.mozilla.geckoview.** { *; }
+-dontwarn org.mozilla.geckoview.**

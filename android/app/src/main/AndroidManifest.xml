@@ -20,6 +20,7 @@
         android:banner="@drawable/banner"
         android:theme="@style/Theme.AppleMusicTV"
         android:hardwareAccelerated="true"
+        android:largeHeap="true"
         android:usesCleartextTraffic="true">
 
         <provider android:name="androidx.core.content.FileProvider"
@@ -39,9 +40,18 @@
             android:launchMode="singleTask">
         </activity>
 
-        <!-- Apple ID sign-in happens in a plain WebView pointed at music.apple.com. -->
+        <!-- Apple ID sign-in happens in a plain browser pointed at music.apple.com. -->
         <activity
             android:name=".ui.auth.AppleWebSignInActivity"
+            android:theme="@style/Theme.AppleMusicTV"
+            android:exported="false"
+            android:label="Apple Music Car"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Used only when the device has no usable system WebView at all. -->
+        <activity
+            android:name=".ui.auth.AppleGeckoSignInActivity"
             android:theme="@style/Theme.AppleMusicTV"
             android:exported="false"
             android:label="Apple Music Car"

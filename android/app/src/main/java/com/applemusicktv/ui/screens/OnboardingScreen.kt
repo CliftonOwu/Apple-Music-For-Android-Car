@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.*
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import com.applemusicktv.ui.auth.AppleWebSignInActivity
+import com.applemusicktv.ui.auth.AppleSignIn
 import com.applemusicktv.ui.viewmodel.OnboardingState
 import com.applemusicktv.ui.viewmodel.OnboardingViewModel
 import com.applemusicktv.util.QrCode
@@ -47,7 +47,7 @@ fun OnboardingScreen(vm: OnboardingViewModel, onDone: () -> Unit, modifier: Modi
     // The sign-in screen only reports a token; verifying and saving stays on this side so
     // there is exactly one place that decides whether a token is good enough to keep.
     val signIn = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val token = result.data?.getStringExtra(AppleWebSignInActivity.EXTRA_TOKEN)
+        val token = result.data?.getStringExtra(com.applemusicktv.ui.auth.AppleWebSignInActivity.EXTRA_TOKEN)
         if (result.resultCode == android.app.Activity.RESULT_OK && token != null) vm.acceptLoginToken(token)
     }
     OnboardingContent(state, onStart = {
@@ -56,7 +56,7 @@ fun OnboardingScreen(vm: OnboardingViewModel, onDone: () -> Unit, modifier: Modi
         onDone()
     }, onAppleSignIn = {
         keyboard?.hide()
-        signIn.launch(android.content.Intent(context, AppleWebSignInActivity::class.java))
+        AppleSignIn.launch(context)
     }, modifier = modifier)
 }
 

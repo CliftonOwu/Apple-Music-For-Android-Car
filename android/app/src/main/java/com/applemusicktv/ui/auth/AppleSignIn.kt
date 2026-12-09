@@ -1,0 +1,43 @@
+package com.applemusicktv.ui.auth
+
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.webkit.WebView
+
+/**
+ * Picks the browser the sign-in screen runs on.
+ *
+ * Plenty of car head units ship without Android System WebView - the package is stripped
+ * from the AOSP build - and `WebView()` then throws before a single pixel is drawn, which
+ * looks like the screen "opening and closing by itself". Those devices use the bundled
+ * Gecko engine instead. Devices that do have a WebView keep using it: it is smaller, it is
+ * already updated with the system, and it starts instantly.
+ */
+internal object AppleSignIn {
+
+    fun launch(context: Context) {
+        val target = if (systemWebViewAvailable(context)) {
+            AppleWebSignInActivity::class.java
+        } else {
+            AppleGeckoSignInActivity::class.java
+        }
+        context.startActivity(Intent(context, target))
+    }
+
+    /**
+     * A WebView provider that answers is not the same as one that works, so this is a
+     * cheap pre-check only; the screen itself still falls back if construction fails.
+     */
+    internal fun systemWebViewAvailable(context: Context): Boolean = runCatching {
+        if (Build.VERSION.SDK_INT >= 26) {
+            WebView.getCurrentWebViewPackage() != null
+        } else {
+            // Below 26 there is no way to ask; let the screen find out the hard way.
+            true
+        }
+    }.getOrDefault(false)
+
+    /** Reported on screen when nothing can render: the ABI is what decides which engine can load. */
+    internal fun abiLabel(): String = Build.SUPPORTED_ABIS?.firstOrNull() ?: Build.CPU_ABI ?: "?"
+}

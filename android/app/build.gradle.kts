@@ -59,6 +59,12 @@ android {
         applicationId = "com.applemusic.lavande"
         minSdk = 23
         targetSdk = 35
+        // GeckoView is the fallback browser for head units whose WebView was stripped from
+        // the system image. It ships as ~90 MB of native code per ABI, so only the two ARM
+        // ones are packaged; a car unit is never x86.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
         versionCode = releaseVersion.getProperty("versionCode").toInt()
         versionName = releaseVersion.getProperty("versionName")
         buildConfigField("String", "UPDATE_BASE_URL", "\"https://applemusictv.pages.dev\"")
@@ -179,6 +185,10 @@ dependencies {
     // Native lib lives in src/main/jniLibs; these are just the FfmpegAudioRenderer
     // classes. Gives on-device HE-AAC decoding that matches the proxy (kills chop).
     implementation(files("libs/media3-ffmpeg.jar"))
+
+    // Browser engine fallback, used only when the device has no system WebView at all.
+    // Gecko is a full browser: this is the reason the APK is large.
+    implementation("org.mozilla.geckoview:geckoview:162.0.20261204170453")
 
     // Network
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
