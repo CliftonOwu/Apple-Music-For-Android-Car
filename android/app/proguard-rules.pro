@@ -29,3 +29,8 @@
 # optional JavaBeans introspection path; Android has no java.beans, and GeckoView never
 # asks for that path, so the missing classes are expected rather than a packaging bug.
 -dontwarn java.beans.**
+
+# The extension's native-message delegate is invoked through a GeckoView interface, so
+# keep its method names and the callback interface intact.
+-keep class com.applemusicktv.ui.auth.GeckoSignInBridge { *; }
+-keep class com.applemusicktv.ui.auth.GeckoSignInBridge$Listener { *; }

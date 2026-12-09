@@ -14,6 +14,14 @@
   }
   window.__appleMusicCarSignInBridge = true;
 
+  // A token that appears without any touch or key press belongs to an account that was
+  // already signed in; the app shows it and waits for a tap. A token that follows real
+  // input is the account the user just signed in with and may return immediately.
+  var interacted = false;
+  function markInteraction() {
+    interacted = true;
+  }
+
   function acceptable(raw) {
     if (!raw) {
       return "";
@@ -135,6 +143,7 @@
     try {
       var result = api.runtime.sendMessage({
         token: token,
+        interacted: interacted,
         url: String(location.href || "")
       });
       if (result && typeof result.catch === "function") {
@@ -144,6 +153,14 @@
       // The background page is not ready yet; the next tick retries.
     }
   }
+
+  ["pointerdown", "touchstart", "keydown", "input"].forEach(function (eventName) {
+    try {
+      window.addEventListener(eventName, markInteraction, { capture: true, passive: true });
+    } catch (e) {
+      window.addEventListener(eventName, markInteraction, true);
+    }
+  });
 
   send();
   window.setInterval(send, 1500);

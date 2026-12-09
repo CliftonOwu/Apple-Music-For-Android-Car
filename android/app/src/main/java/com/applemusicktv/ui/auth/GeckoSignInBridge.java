@@ -18,7 +18,7 @@ import org.mozilla.geckoview.WebExtension;
  */
 public final class GeckoSignInBridge implements WebExtension.MessageDelegate {
     public interface Listener {
-        void onToken(@NonNull String token);
+        void onToken(@NonNull String token, boolean interacted);
     }
 
     private final Listener listener;
@@ -37,9 +37,10 @@ public final class GeckoSignInBridge implements WebExtension.MessageDelegate {
         if (!(message instanceof JSONObject)) {
             return null;
         }
-        String token = ((JSONObject) message).optString("token", "");
+        JSONObject object = (JSONObject) message;
+        String token = object.optString("token", "");
         if (!token.isEmpty()) {
-            listener.onToken(token);
+            listener.onToken(token, object.optBoolean("interacted", false));
         }
         return null;
     }

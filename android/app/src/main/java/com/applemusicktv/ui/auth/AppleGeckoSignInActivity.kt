@@ -4,8 +4,6 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
 import android.view.Gravity
 import android.view.ViewGroup
@@ -42,7 +40,6 @@ class AppleGeckoSignInActivity : ComponentActivity() {
         private const val EXTENSION_URL = "resource://android/assets/gecko_signin/"
         private const val EXTENSION_ID = "signin@apple-music-car"
         private const val NATIVE_APP = "browser"
-        private const val INITIAL_WINDOW_MS = 3_500L
         private const val UA =
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:128.0) Gecko/20100101 Firefox/128.0"
 
@@ -52,12 +49,11 @@ class AppleGeckoSignInActivity : ComponentActivity() {
 
     private var session: GeckoSession? = null
     private lateinit var status: TextView
-    private val handler = Handler(Looper.getMainLooper())
     private var captured = false
-    private var firstLookDone = false
-    private var initialTokenFound = false
     private var pendingToken: String? = null
-    private val bridge = GeckoSignInBridge { token -> onBridgeToken(token) }
+    private val bridge = GeckoSignInBridge { token, interacted ->
+        onBridgeToken(token, interacted)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -114,9 +110,6 @@ class AppleGeckoSignInActivity : ComponentActivity() {
 
         installBridge()
         session?.loadUri(START_URL)
-        // Tokens found during this first window are treated as "already signed in": show
-        // them and wait for a tap instead of closing the screen under the user's finger.
-        handler.postDelayed({ firstLookDone = true }, INITIAL_WINDOW_MS)
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
@@ -163,21 +156,27 @@ class AppleGeckoSignInActivity : ComponentActivity() {
             })
     }
 
-    private fun onBridgeToken(raw: String) {
+    private fun onBridgeToken(raw: String, interacted: Boolean) {
         runOnUiThread {
             if (captured) return@runOnUiThread
             val token = acceptableToken(raw) ?: return@runOnUiThread
 
-            // The first token can only be an account that was already signed in on this
-            // device. Keep it pending until the user confirms, so the screen does not look
-            // like it opened and immediately quit.
-            if (!firstLookDone) {
-                initialTokenFound = true
+            // A token found without any touch or key press belongs to an account that was
+            // already signed in. Show it and wait for a tap: closing the screen the moment
+            // it opens is exactly the bug this fallback is meant to fix.
+            val pending = pendingToken
+            if (pending != null) {
+                if (interacted && token != pending) {
+                    pendingToken = token
+                    status.text = AppLanguage.text(R.string.msg_337)
+                }
+                return@runOnUiThread
+            }
+            if (!interacted) {
                 pendingToken = token
                 status.text = AppLanguage.text(R.string.msg_337)
                 return@runOnUiThread
             }
-            if (initialTokenFound && token == pendingToken) return@runOnUiThread
             deliver(token)
         }
     }
@@ -191,7 +190,6 @@ class AppleGeckoSignInActivity : ComponentActivity() {
     private fun deliver(token: String) {
         if (captured) return
         captured = true
-        handler.removeCallbacksAndMessages(null)
         status.text = AppLanguage.text(R.string.msg_329)
         setResult(
             RESULT_OK,
@@ -202,7 +200,6 @@ class AppleGeckoSignInActivity : ComponentActivity() {
 
     private fun cancel() {
         captured = true
-        handler.removeCallbacksAndMessages(null)
         setResult(RESULT_CANCELED)
         finish()
     }
@@ -236,7 +233,6 @@ class AppleGeckoSignInActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        handler.removeCallbacksAndMessages(null)
         session?.let { s ->
             runCatching { s.close() }
             session = null

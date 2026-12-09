@@ -30,13 +30,14 @@
     return value;
   }
 
-  function send(token) {
+  function send(token, interacted) {
     if (!token) {
       return;
     }
     try {
       var result = browser.runtime.sendNativeMessage("browser", {
         token: token,
+        interacted: !!interacted,
         url: ""
       });
       if (result && typeof result.catch === "function") {
@@ -79,7 +80,7 @@
     urls.forEach(function (url) {
       try {
         browser.cookies.getAll({ url: url }).then(function (cookies) {
-          send(fromCookies(cookies));
+          send(fromCookies(cookies), false);
         }).catch(function () {});
       } catch (e) {
         // Older engines without the cookies API keep the content-script path working.
@@ -93,7 +94,7 @@
   try {
     browser.runtime.onMessage.addListener(function (message) {
       if (message && message.token) {
-        send(acceptable(message.token));
+        send(acceptable(message.token), message.interacted);
       }
     });
   } catch (e) {
