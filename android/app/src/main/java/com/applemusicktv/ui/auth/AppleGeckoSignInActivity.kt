@@ -145,15 +145,18 @@ class AppleGeckoSignInActivity : ComponentActivity() {
         rt.getWebExtensionController()
             .ensureBuiltIn(EXTENSION_URL, EXTENSION_ID)
             .accept({ extension ->
-                session?.getWebExtensionController()
-                    ?.setMessageDelegate(extension, bridge, NATIVE_APP)
+                if (extension != null) {
+                    session?.getWebExtensionController()
+                        ?.setMessageDelegate(extension, bridge, NATIVE_APP)
+                }
             }, { failure ->
-                val reason = failure.javaClass.simpleName + ": " + (failure.message ?: "")
+                val name = failure?.javaClass?.simpleName ?: "InstallException"
+                val reason = name + ": " + (failure?.message ?: "")
                 Log.w(TAG, "sign-in bridge unavailable: $reason")
                 if (::status.isInitialized && !captured) {
                     status.text = AppLanguage.text(
                         R.string.msg_333,
-                        failure.javaClass.simpleName,
+                        name,
                         START_URL,
                     )
                 }
