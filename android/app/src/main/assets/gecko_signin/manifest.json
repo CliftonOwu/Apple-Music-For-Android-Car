@@ -10,6 +10,7 @@
   "permissions": [
     "geckoViewAddons",
     "nativeMessaging",
+    "nativeMessagingFromContent",
     "cookies",
     "*://*.music.apple.com/*"
   ],

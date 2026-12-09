@@ -137,15 +137,30 @@
     }
     var api = (typeof browser !== "undefined" && browser && browser.runtime) ? browser
       : (typeof chrome !== "undefined" && chrome && chrome.runtime ? chrome : null);
-    if (!api || !api.runtime || typeof api.runtime.sendNativeMessage !== "function") {
+    if (!api || !api.runtime) {
       return;
     }
+    var payload = {
+      token: token,
+      interacted: interacted,
+      url: String(location.href || "")
+    };
+    // Direct path: delivered to the session-level delegate. Some GeckoView builds do
+    // not expose this to content scripts even with the permission, hence the fallback.
+    if (typeof api.runtime.sendNativeMessage === "function") {
+      try {
+        var nativeResult = api.runtime.sendNativeMessage("browser", payload);
+        if (nativeResult && typeof nativeResult.catch === "function") {
+          nativeResult.catch(function () {});
+        }
+      } catch (e) {
+        // Fall through to the background page.
+      }
+    }
+    // Background path: the background page forwards the same payload to the extension
+    // level delegate. Sending both is deliberate; the app ignores duplicates.
     try {
-      var result = api.runtime.sendMessage({
-        token: token,
-        interacted: interacted,
-        url: String(location.href || "")
-      });
+      var result = api.runtime.sendMessage(payload);
       if (result && typeof result.catch === "function") {
         result.catch(function () {});
       }
