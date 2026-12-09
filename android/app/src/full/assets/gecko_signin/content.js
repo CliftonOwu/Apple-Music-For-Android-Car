@@ -217,7 +217,7 @@
         thirdPartyParameters: {},
         thirdPartyToken: token
       }));
-      var back = location.origin + location.pathname;
+      var back = String(location.href || (location.origin + location.pathname));
       signInUrl = "https://" + SIGN_IN_HOST + "/woa?a=" + encodeURIComponent(info) +
         "&referrer=" + encodeURIComponent(back);
       try {

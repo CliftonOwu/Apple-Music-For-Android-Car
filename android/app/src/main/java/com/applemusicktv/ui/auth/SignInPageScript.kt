@@ -133,7 +133,8 @@ internal const val SIGN_IN_PAGE_JS = """
         thirdPartyParameters: {},
         thirdPartyToken: token
       }));
-      var back = location.origin + location.pathname;
+      // MusicKit sends the full current URL; Apple only compares origins before using it.
+      var back = String(location.href || (location.origin + location.pathname));
       signInUrl = "https://" + SIGN_IN_HOST + "/woa?a=" + encodeURIComponent(info) +
         "&referrer=" + encodeURIComponent(back);
       try {
