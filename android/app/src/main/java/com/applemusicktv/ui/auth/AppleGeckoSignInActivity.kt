@@ -140,6 +140,10 @@ class AppleGeckoSignInActivity : ComponentActivity() {
             .ensureBuiltIn(EXTENSION_URL, EXTENSION_ID)
             .accept({ extension ->
                 if (extension != null) {
+                    // The background page is not tied to a GeckoSession, so its native
+                    // messages only arrive on the extension-level delegate. The session
+                    // delegate below is for messages sent by the content script.
+                    extension.setMessageDelegate(bridge, NATIVE_APP)
                     session?.getWebExtensionController()
                         ?.setMessageDelegate(extension, bridge, NATIVE_APP)
                 }
