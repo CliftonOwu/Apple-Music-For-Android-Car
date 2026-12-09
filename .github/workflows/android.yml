@@ -126,8 +126,11 @@ jobs:
       - name: Give the APK its release name
         id: apk
         run: |
-          VERSION_NAME=$(sed -n 's/^versionName=//p' release-version.properties)
-          VERSION_CODE=$(sed -n 's/^versionCode=//p' release-version.properties)
+          # The properties file is checked out with CRLF on some mirrors; a stray \r in the
+          # asset name makes upload-artifact reject the path and the updater see a
+          # different version string.
+          VERSION_NAME=$(sed -n 's/^versionName=//p' release-version.properties | tr -d '\r')
+          VERSION_CODE=$(sed -n 's/^versionCode=//p' release-version.properties | tr -d '\r')
           APK="Apple_Music_Car_${VERSION_NAME}.apk"
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk "dist/$APK"
