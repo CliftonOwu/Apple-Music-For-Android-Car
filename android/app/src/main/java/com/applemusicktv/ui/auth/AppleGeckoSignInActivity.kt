@@ -108,8 +108,9 @@ class AppleGeckoSignInActivity : ComponentActivity() {
         setContentView(content)
         onBackPressedDispatcher.addCallback { cancel() }
 
+        // Load the page only after the extension is installed: a content script is not
+        // retroactively injected into a page that was already loading.
         installBridge()
-        session?.loadUri(START_URL)
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
@@ -142,6 +143,7 @@ class AppleGeckoSignInActivity : ComponentActivity() {
                     session?.getWebExtensionController()
                         ?.setMessageDelegate(extension, bridge, NATIVE_APP)
                 }
+                session?.loadUri(START_URL)
             }, { failure ->
                 val name = failure?.javaClass?.simpleName ?: "InstallException"
                 val reason = name + ": " + (failure?.message ?: "")
@@ -153,6 +155,8 @@ class AppleGeckoSignInActivity : ComponentActivity() {
                         START_URL,
                     )
                 }
+                // The browser still works without the bridge; let the user open the page.
+                session?.loadUri(START_URL)
             })
     }
 
