@@ -209,7 +209,14 @@
       if (!token) {
         return "";
       }
-      var info = btoa(JSON.stringify({ thirdPartyToken: token }));
+      // Same shape MusicKit sends, so Apple's consent screen has a name and a (empty) set
+      // of parameters to render instead of reading fields off undefined.
+      var info = btoa(JSON.stringify({
+        thirdPartyIconURL: "",
+        thirdPartyName: String(location.host || "music.apple.com"),
+        thirdPartyParameters: {},
+        thirdPartyToken: token
+      }));
       var back = location.origin + location.pathname;
       signInUrl = "https://" + SIGN_IN_HOST + "/woa?a=" + encodeURIComponent(info) +
         "&referrer=" + encodeURIComponent(back);
