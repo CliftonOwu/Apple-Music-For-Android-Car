@@ -188,7 +188,10 @@ dependencies {
 
     // Browser engine fallback, used only when the device has no system WebView at all.
     // Gecko is a full browser: this is the reason the APK is large.
-    implementation("org.mozilla.geckoview:geckoview:162.0.20261204170453")
+    // 136 on purpose: from 137 onwards GeckoView depends on androidx.media3 1.11, which
+    // requires compileSdk 37, and that would drag the whole app (and the media3 the
+    // player already uses) up with it. 136 still uses ExoPlayer2.
+    implementation("org.mozilla.geckoview:geckoview:136.0.20250317200840")
 
     // Network
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
