@@ -20,6 +20,14 @@ internal const val UPDATE_REPO = "CliftonOwu/Apple-Music-For-Android-Car"
 private val APK_NAME = Regex("""^Apple_Music_Car_(.+)\.apk$""")
 private val TITLE_CODE = Regex("""\((\d+)\)\s*$""")
 
+/**
+ * Sanity bound for the published APK. The plain app is a few megabytes, but the release also
+ * carries a bundled GeckoView engine for devices without a system WebView, which is ~300 MB.
+ * A tighter cap silently turned every update check into "检查更新失败", so the bound only
+ * needs to reject obviously bogus numbers.
+ */
+private const val MAX_APK_BYTES = 500_000_000L
+
 /** Marks the machine-readable half of a release body, as published before the name carried it. */
 private const val META_START = "<!-- amtv-meta"
 private const val META_END = "-->"
@@ -99,7 +107,7 @@ class GitHubUpdates(
         require(version.length in 1..64 && code > 0) { "Invalid release metadata" }
         require(minSdk in 1..100) { "Invalid minSdk" }
         require(url.startsWith("https://github.com/$UPDATE_REPO/releases/download/")) { "Unexpected APK URL" }
-        require(size in 1..150_000_000) { "Unexpected APK size" }
+        require(size in 1..MAX_APK_BYTES) { "Unexpected APK size" }
         // No checksum is published; the APK's own signature, package name and version are
         // verified against the installed copy before anything is installed, which is the
         // part that actually matters.

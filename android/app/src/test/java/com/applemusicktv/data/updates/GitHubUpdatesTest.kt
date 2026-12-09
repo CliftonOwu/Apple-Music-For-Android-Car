@@ -63,6 +63,15 @@ class GitHubUpdatesTest {
         assertTrue(info.url.endsWith(".apk"))
     }
 
+    @Test fun aReleaseWithTheBundledBrowserEngineIsStillAnUpdate() {
+        // The build that ships GeckoView weighs ~300 MB; the size guard must not read that as a
+        // corrupt manifest, which is what made every update check fail with "HTTP..." errors.
+        val big = apkName to 312_630_505L
+        val info = GitHubUpdates().parse(release("内置浏览器内核", assets = listOf(big)))
+        assertEquals(312_630_505L, info.size)
+        assertEquals("3.0-V93", info.version)
+    }
+
     @Test fun notesAreCappedSoTheSettingsRowStaysReadable() {
         val info = GitHubUpdates().parse(release("x".repeat(5_000), assets = listOf(apk)))
         assertEquals(3_000, info.notes.length)

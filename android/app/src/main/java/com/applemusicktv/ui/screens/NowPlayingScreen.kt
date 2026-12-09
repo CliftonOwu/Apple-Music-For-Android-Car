@@ -137,6 +137,17 @@ import java.util.Locale
 // Only the foreground below the cover is reduced; layout and focus targets retain their size.
 private const val UnderCoverVisualScale = 0.77f
 
+// One size for every transport button (favourite, prev, play/pause, next, repeat) so the row
+// reads as a single set instead of "two small icons flanking one big one".
+private val PlayerControlButtonSize = 46.dp
+private val PlayerControlGlyphSize = 28.dp
+// The queue and lyrics icons sit beside the title; they follow the same visual weight.
+private val PlayerMetaButtonSize = 40.dp
+private val PlayerMetaGlyphSize = 22.dp
+// Title and artist under the cover. These are pre-scale values (UnderCoverVisualScale applies).
+private val TitleFontSize = 23.sp
+private val ArtistFontSize = 16.sp
+
 @Composable
 private fun referenceTextHeight(text: String, style: TextStyle): Dp {
     val measurer = rememberTextMeasurer()
@@ -448,12 +459,17 @@ fun NowPlayingScreen(
                 val coverSize = minOf(columnWidth, (screenWidth * 0.29f).coerceAtMost(360.dp),
                     (screenHeight - 316.dp).coerceAtLeast(120.dp))
                 val spacing = playerColumnSpacing(screenWidth, originalSide, originalGap, coverSize)
-                // Retain the former metadata height so smaller text adds breathing room without
-                // moving the vertically centred cover or the neighbouring lyrics column.
+                // All five transport buttons share one size. It is capped so the row still fits the
+                // cover column on small windows instead of spilling into the lyrics column, and the
+                // glyph keeps a constant ratio to the button so the row reads as one set.
+                val controlSize = minOf(PlayerControlButtonSize, (coverSize - 12.dp) / 5)
+                val controlGlyph = controlSize * (PlayerControlGlyphSize.value / PlayerControlButtonSize.value)
+                // The metadata block is sized from the text it holds; keeping the reference in step
+                // with the drawn sizes stops the cover from jumping when the title got bigger.
                 val metadataHeight = referenceTextHeight(song.title,
-                    TextStyle(fontFamily = LocalTextStyle.current.fontFamily, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)) +
+                    TextStyle(fontFamily = LocalTextStyle.current.fontFamily, fontSize = TitleFontSize, fontWeight = FontWeight.SemiBold)) +
                     referenceTextHeight(song.artistName,
-                        TextStyle(fontFamily = LocalTextStyle.current.fontFamily, fontSize = 14.sp, fontWeight = FontWeight.Normal)) + 10.dp
+                        TextStyle(fontFamily = LocalTextStyle.current.fontFamily, fontSize = ArtistFontSize, fontWeight = FontWeight.Normal)) + 10.dp
                 val centeredControls=centerPlayerControls(state,lyricsHidden,showQueue&&chromeVisible,fontState.ready,artworkCentered)
                 PlayerSplitLayout(screenWidth,coverSize,spacing,
                     centered=centeredControls,
@@ -489,9 +505,10 @@ fun NowPlayingScreen(
                         }
                         Spacer(Modifier.height(12.dp))
                         Row(Modifier.fillMaxWidth().heightIn(min = metadataHeight), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(36.dp)) {
+                            Box(Modifier.size(PlayerMetaButtonSize)) {
                                 FadeVisibility(chromeVisible, durationMs = PlayerMotionDurationMs) { PlayerAccessoryButton(Glyph.QUEUE, if (showQueue) tr(R.string.msg_141) else tr(R.string.msg_280), showQueue,
-                                    visualScale = UnderCoverVisualScale) {
+                                    visualScale = UnderCoverVisualScale,
+                                    buttonSize = PlayerMetaButtonSize, iconSize = PlayerMetaGlyphSize) {
                                     navVm.toggleQueuePanel()
                                 } }
                             }
@@ -504,9 +521,9 @@ fun NowPlayingScreen(
                                     FadeThrough(song, Modifier.fillMaxWidth(), contentKey = { it.id }) { song ->
                                         Column(Modifier.fillMaxWidth().padding(vertical = 4.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally) {
-                                            MarqueeText(song.title, fontSize = 17.sp * UnderCoverVisualScale, fontWeight = FontWeight.SemiBold,
+                                            MarqueeText(song.title, fontSize = TitleFontSize * UnderCoverVisualScale, fontWeight = FontWeight.SemiBold,
                                                 color = Color.White, modifier = Modifier.fillMaxWidth())
-                                            MarqueeText(song.artistName, fontSize = 14.sp * UnderCoverVisualScale, color = PlayerSecondaryColor,
+                                            MarqueeText(song.artistName, fontSize = ArtistFontSize * UnderCoverVisualScale, color = PlayerSecondaryColor,
                                                 modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
                                         }
                                     }
@@ -519,12 +536,13 @@ fun NowPlayingScreen(
                                     onAlbumClick = { showSongDestinations = false; onAlbumClick(it) },
                                 )
                             }
-                            Box(Modifier.size(36.dp)) {
+                            Box(Modifier.size(PlayerMetaButtonSize)) {
                                 FadeVisibility(chromeVisible, durationMs = PlayerMotionDurationMs) {
                                     LyricsOptionsButton(lyricsHidden,showLyricsMenu,{showLyricsMenu=it},
                                         onToggleLyrics={lyricsHidden=!lyricsHidden;navVm.closeQueuePanel()},
                                         onFullScreen={lyricsHiddenBeforeFullScreen=lyricsHidden;lyricsHidden=false;navVm.closeQueuePanel();preferredFullScreenLyrics=true},
-                                        visualScale=UnderCoverVisualScale)
+                                        visualScale=UnderCoverVisualScale,
+                                        buttonSize=PlayerMetaButtonSize, iconSize=PlayerMetaGlyphSize)
                                 }
                             }
                         }
@@ -534,14 +552,19 @@ fun NowPlayingScreen(
                                 visualScale = UnderCoverVisualScale, loading = state.isLoading && !state.isPlaying)
                             Spacer(Modifier.height(12.dp))
                             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                                PlayerFavoriteButton(enabled=state.stationLaunch==null,visualScale=UnderCoverVisualScale) {playerVm.addToLibrary(song)}
-                                TransportButton(TransportIcon.Prev, playerVm::prev, visualScale = UnderCoverVisualScale, inactiveColor = PlayerControlInactiveColor)
+                                PlayerFavoriteButton(enabled=state.stationLaunch==null,visualScale=UnderCoverVisualScale,
+                                    buttonSize=controlSize, iconSize=controlGlyph) {playerVm.addToLibrary(song)}
+                                TransportButton(TransportIcon.Prev, playerVm::prev, visualScale = UnderCoverVisualScale,
+                                    inactiveColor = PlayerControlInactiveColor, buttonSize = controlSize, glyphSize = controlGlyph)
                                 TransportButton(if (state.isPlaying) TransportIcon.Pause else TransportIcon.Play,
-                                    playerVm::togglePlayPause, large = true, loading = state.isLoading && !state.isPlaying,
+                                    playerVm::togglePlayPause, loading = state.isLoading && !state.isPlaying,
                                     active = state.isPlaying,
-                                    modifier = Modifier.focusRequester(playFocus), visualScale = UnderCoverVisualScale, inactiveColor = PlayerControlInactiveColor)
-                                TransportButton(TransportIcon.Next, playerVm::next, visualScale = UnderCoverVisualScale, inactiveColor = PlayerControlInactiveColor)
+                                    modifier = Modifier.focusRequester(playFocus), visualScale = UnderCoverVisualScale,
+                                    inactiveColor = PlayerControlInactiveColor, buttonSize = controlSize, glyphSize = controlGlyph)
+                                TransportButton(TransportIcon.Next, playerVm::next, visualScale = UnderCoverVisualScale,
+                                    inactiveColor = PlayerControlInactiveColor, buttonSize = controlSize, glyphSize = controlGlyph)
                                 PlaybackOrderButton(state.playbackOrder(),visualScale=UnderCoverVisualScale,
+                                    buttonSize=controlSize, iconSize=controlGlyph,
                                     onClick=playerVm::cyclePlaybackOrder)
                             }
                         }
@@ -650,11 +673,14 @@ private fun SongDestinationsPopup(
 @Composable
 internal fun PlayerAccessoryButton(
     glyph: Glyph, label: String, selected: Boolean = false,
-    visualScale: Float = 1f, modifier: Modifier = Modifier, onContextMenu: (() -> Unit)? = null, onClick: () -> Unit,
+    visualScale: Float = 1f, modifier: Modifier = Modifier, onContextMenu: (() -> Unit)? = null,
+    buttonSize: androidx.compose.ui.unit.Dp = 36.dp,
+    iconSize: androidx.compose.ui.unit.Dp = 18.dp,
+    onClick: () -> Unit,
 ) {
     Surface(
         onClick = onClick, onLongClick = onContextMenu, onContextMenu = onContextMenu,
-        modifier = modifier.size(36.dp).semantics { contentDescription = label },
+        modifier = modifier.size(buttonSize).semantics { contentDescription = label },
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(9.dp)),
         colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent,
             focusedContainerColor = Color(0x22FFFFFF),
@@ -668,7 +694,7 @@ internal fun PlayerAccessoryButton(
         tonalElevation = 0.dp,
     ) {
         Box(Modifier.fillMaxSize(), Alignment.Center) {
-            com.applemusicktv.ui.components.Icon(glyph, size = 18.dp * visualScale,
+            com.applemusicktv.ui.components.Icon(glyph, size = iconSize * visualScale,
                 color = if (selected) Color.White else PlayerControlInactiveColor)
         }
     }
@@ -2092,14 +2118,16 @@ internal fun TransportButton(
     visualScale: Float = 1f,
     inactiveColor: Color = Color.White,
     active: Boolean = false,
+    buttonSize: androidx.compose.ui.unit.Dp? = null,
+    glyphSize: androidx.compose.ui.unit.Dp? = null,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
-    val btnSize = if (large) 58.dp else 46.dp
+    val btnSize = buttonSize ?: if (large) 58.dp else 46.dp
     // SF Symbols sit inside an optical bounding box (~30% padding), so they render smaller than the
     // old edge-to-edge Canvas glyphs at the same size — bump to compensate and read as Apple-sized.
     // forward.fill/backward.fill pad even more than play.fill, so the non-large size is generous.
-    val canvasSize = (if (large) 34.dp else 26.dp) * visualScale
+    val canvasSize = (glyphSize ?: if (large) 34.dp else 26.dp) * visualScale
     val noBorder = Border(BorderStroke(0.dp, Color.Transparent))
     Surface(
         onClick = onClick,

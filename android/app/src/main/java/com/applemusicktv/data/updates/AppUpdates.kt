@@ -58,7 +58,7 @@ class AppUpdates(private val context: Context, private val manifestUrl: String =
         val metadataHost = manifestUrl.toHttpUrlOrNull()?.host ?: error("Invalid update source")
         require(url.isHttps && url.host == metadataHost && url.port == 443 && url.encodedPath.startsWith("/downloads/") && url.username.isEmpty() && url.password.isEmpty() && url.fragment == null && url.query == null)
         val result = UpdateInfo(j.getString("versionName"), j.getInt("versionCode"), url.toString(), j.getLong("sizeBytes"), j.getString("sha256").lowercase(), j.getInt("minSdk"), j.optString("notes", ""))
-        require(result.version.length in 1..64 && result.code > 0 && result.size in 1..150_000_000 && result.sha256.matches(Regex("[0-9a-f]{64}")) && result.minSdk in 1..100 && result.notes.length <= 3000)
+        require(result.version.length in 1..64 && result.code > 0 && result.size in 1..500_000_000L && result.sha256.matches(Regex("[0-9a-f]{64}")) && result.minSdk in 1..100 && result.notes.length <= 3000)
         return result
     }
     /** [http] lets a source that redirects (GitHub releases) supply its own client. */

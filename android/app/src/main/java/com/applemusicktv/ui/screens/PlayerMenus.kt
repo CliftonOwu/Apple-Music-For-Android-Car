@@ -66,7 +66,8 @@ internal fun PlayerBubbleMenu(visibility: MutableTransitionState<Boolean>, onDis
 
 @Composable
 internal fun LyricsOptionsButton(hidden: Boolean, expanded: Boolean, onExpandedChange: (Boolean)->Unit,
-    onToggleLyrics: ()->Unit, onFullScreen: ()->Unit, visualScale: Float=1f) {
+    onToggleLyrics: ()->Unit, onFullScreen: ()->Unit, visualScale: Float=1f,
+    buttonSize: androidx.compose.ui.unit.Dp = 36.dp, iconSize: androidx.compose.ui.unit.Dp = 18.dp) {
     val visibility=remember {MutableTransitionState(false)}
     visibility.targetState=expanded
     val firstFocus=remember {FocusRequester()}
@@ -74,8 +75,9 @@ internal fun LyricsOptionsButton(hidden: Boolean, expanded: Boolean, onExpandedC
     var openingMode by remember { mutableStateOf<InputMode?>(null) }
     var remoteSelection by remember { mutableIntStateOf(0) }
     var restoreFocus by remember { mutableStateOf(true) }
-    Box(Modifier.size(36.dp)) {
+    Box(Modifier.size(buttonSize)) {
         PlayerAccessoryButton(Glyph.LYRICS,tr(R.string.msg_140),selected=false,visualScale=visualScale,
+            buttonSize=buttonSize, iconSize=iconSize,
             modifier = Modifier.onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown && event.key in setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Menu)) {
                     openingMode = InputMode.Keyboard
@@ -104,17 +106,22 @@ internal fun LyricsOptionsButton(hidden: Boolean, expanded: Boolean, onExpandedC
 }
 
 @Composable
-internal fun PlaybackOrderButton(order: PlaybackOrder, visualScale: Float=1f, onClick: ()->Unit) {
+internal fun PlaybackOrderButton(order: PlaybackOrder, visualScale: Float=1f,
+    buttonSize: androidx.compose.ui.unit.Dp = 36.dp, iconSize: androidx.compose.ui.unit.Dp = 18.dp,
+    onClick: ()->Unit) {
     val glyph=when(order) {
         PlaybackOrder.Shuffle -> Glyph.SHUFFLE
         PlaybackOrder.RepeatOne -> Glyph.REPEAT_ONE
         else -> Glyph.REPEAT
     }
     PlayerAccessoryButton(glyph,tr(R.string.msg_144, order.label),order!=PlaybackOrder.Sequential,
-        visualScale=visualScale,onClick=onClick)
+        visualScale=visualScale, buttonSize=buttonSize, iconSize=iconSize, onClick=onClick)
 }
 
 @Composable
-internal fun PlayerFavoriteButton(enabled: Boolean=true, visualScale: Float=1f, onAdd: ()->Unit) {
-    PlayerAccessoryButton(Glyph.STAR,tr(R.string.msg_145),visualScale=visualScale) {if(enabled) onAdd()}
+internal fun PlayerFavoriteButton(enabled: Boolean=true, visualScale: Float=1f,
+    buttonSize: androidx.compose.ui.unit.Dp = 36.dp, iconSize: androidx.compose.ui.unit.Dp = 18.dp,
+    onAdd: ()->Unit) {
+    PlayerAccessoryButton(Glyph.STAR,tr(R.string.msg_145),visualScale=visualScale,
+        buttonSize=buttonSize, iconSize=iconSize) {if(enabled) onAdd()}
 }
