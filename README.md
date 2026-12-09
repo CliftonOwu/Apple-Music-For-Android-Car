@@ -18,10 +18,10 @@
 	SE 版 Apple_Music_Car_SE_3.0-V110.apk（约 7 MB）：不带浏览器内核，登录使用设备自带的 Android System WebView。
 	两个包签名不同，不能互相覆盖，切换版本需要先卸载一次。
 
-
+<img width="1920" height="1080" alt="20261209_125138" src="https://github.com/user-attachments/assets/f2bc3cc2-fe88-414a-91a5-8b5e80d5d023" />
 <img width="1920" height="1080" alt="20261207_182605" src="https://github.com/user-attachments/assets/d2b37c32-c0cb-4db3-8420-156b5faa9d9f" />
 <img width="1920" height="1080" alt="20261207_182619" src="https://github.com/user-attachments/assets/9823ad16-943a-4c9d-940b-223b5112e82c" />
 <img width="1920" height="1080" alt="20261207_182510" src="https://github.com/user-attachments/assets/f5104d86-f089-4322-b9bb-ada38ae23894" />
-<img width="1920" height="1080" alt="20261207_182529" src="https://github.com/user-attachments/assets/77f8309e-2ac7-4d22-a3c5-1bc4c6cebbcf" />
-<img width="1920" height="1080" alt="20261207_182549" src="https://github.com/user-attachments/assets/2dbf8788-234e-4bed-83d7-3ca6985fdcc9" />
+<img width="1920" height="1080" alt="20261209_125045" src="https://github.com/user-attachments/assets/f6987189-e182-41b5-ae64-0ea0fa2f5933" />
+<img width="1920" height="1080" alt="20261209_125054" src="https://github.com/user-attachments/assets/95bdf792-1cf1-4bd4-a4e5-bb30c1637680" />
 
