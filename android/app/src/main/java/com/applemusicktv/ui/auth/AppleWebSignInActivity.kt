@@ -21,6 +21,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import com.applemusicktv.R
 import com.applemusicktv.i18n.AppLanguage
 
@@ -63,6 +64,15 @@ class AppleWebSignInActivity : ComponentActivity() {
     private var ticks = 0
     private var firstLookDone = false
     private var pendingToken: String? = null
+
+    // If WebView construction fails, Gecko takes over. Forward its result to whoever
+    // launched this screen instead of dropping it (startActivity would lose setResult).
+    private val geckoFallback = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        setResult(result.resultCode, result.data)
+        finish()
+    }
 
     private val watch = object : Runnable {
         override fun run() {
@@ -108,8 +118,7 @@ class AppleWebSignInActivity : ComponentActivity() {
             // MissingWebViewPackageException on units with no WebView provider. Nothing here
             // can create one, so hand over to the engine that ships in the APK.
             Log.w(TAG, "no system WebView: ${failure.javaClass.simpleName}")
-            startActivity(Intent(this, AppleGeckoSignInActivity::class.java))
-            finish()
+            geckoFallback.launch(Intent(this, AppleGeckoSignInActivity::class.java))
             return
         }
         web = browser

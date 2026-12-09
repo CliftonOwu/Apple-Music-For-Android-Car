@@ -56,7 +56,9 @@ fun OnboardingScreen(vm: OnboardingViewModel, onDone: () -> Unit, modifier: Modi
         onDone()
     }, onAppleSignIn = {
         keyboard?.hide()
-        AppleSignIn.launch(context)
+        // Must go through the launcher: the login screen returns the token with
+        // setResult, and startActivity would discard it.
+        signIn.launch(AppleSignIn.intent(context))
     }, modifier = modifier)
 }
 

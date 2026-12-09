@@ -16,13 +16,19 @@ import android.webkit.WebView
  */
 internal object AppleSignIn {
 
-    fun launch(context: Context) {
+    /**
+     * The caller must start this with an ActivityResultLauncher, not `startActivity`:
+     * the sign-in screen returns the token through `setResult`, and a plain
+     * `startActivity` drops that result on the floor (the screen closes and the app looks
+     * like it ignored the tap).
+     */
+    fun intent(context: Context): Intent {
         val target = if (systemWebViewAvailable(context)) {
             AppleWebSignInActivity::class.java
         } else {
             AppleGeckoSignInActivity::class.java
         }
-        context.startActivity(Intent(context, target))
+        return Intent(context, target)
     }
 
     /**
