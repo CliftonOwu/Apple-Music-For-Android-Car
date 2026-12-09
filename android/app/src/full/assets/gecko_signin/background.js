@@ -48,8 +48,7 @@
     }
   }
 
-  function fromCookies(cookies) {
-    if (!cookies || !cookies.length) {
+  function fromCookies(cookies) {    if (!cookies || !cookies.length) {
       return "";
     }
     var i;
