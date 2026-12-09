@@ -341,6 +341,9 @@
     <string name="msg_339" formatted="false">"The sign-in page could not start: %1$s (device ABI %2$s)"</string>
     <string name="msg_340" formatted="false">"Starting the built-in browser engine; the first launch takes a while…"</string>
     <string name="msg_341" formatted="false">"This device has no Android System WebView, and the SE build ships no browser engine, so the sign-in page cannot open. Install the full build (it carries its own engine), or add Android System WebView to the system."</string>
+    <string name="msg_342" formatted="false">"Sign in to Apple"</string>
+    <string name="msg_343" formatted="false">"Opening Apple's sign-in page…"</string>
+    <string name="msg_344" formatted="false">"Apple's sign-in page did not start. Wait for the page below to finish loading, then tap Sign in to Apple again; if that fails, tap Reload."</string>
     <string name="app_name" translatable="false">Apple Music Car</string>
     <string name="playback_section">Playback</string>
     <string name="phone_setup_unavailable">"Phone setup is unavailable. Check settings or restart the app."</string>

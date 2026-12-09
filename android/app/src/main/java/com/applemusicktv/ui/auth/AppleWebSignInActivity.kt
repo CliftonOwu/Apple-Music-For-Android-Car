@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Message
 import android.util.Log
 import android.view.Gravity
 import android.view.ViewGroup
@@ -64,6 +65,8 @@ class AppleWebSignInActivity : ComponentActivity() {
     private var ticks = 0
     private var firstLookDone = false
     private var pendingToken: String? = null
+    /** The page came back from Apple's authorization service with token data in the hash. */
+    private var hashSignedIn = false
 
     // If WebView construction fails, Gecko takes over. Forward its result to whoever
     // launched this screen instead of dropping it (startActivity would lose setResult).
@@ -111,8 +114,12 @@ class AppleWebSignInActivity : ComponentActivity() {
             WebView(this).also { view ->
                 view.setBackgroundColor(Color.WHITE)
                 view.settings.configure()
+                // Apple's sign-in form is served from its own host and embedded by the
+                // authorization page; without third-party cookies that form cannot keep its
+                // session, and the flow stalls right after the password is accepted.
+                CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)
                 view.webViewClient = Browser()
-                view.webChromeClient = WebChromeClient()
+                view.webChromeClient = Popups()
             }
         } catch (failure: Throwable) {
             // MissingWebViewPackageException on units with no WebView provider. Nothing here
@@ -148,6 +155,11 @@ class AppleWebSignInActivity : ComponentActivity() {
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
             setPadding(dp(20), dp(10), dp(20), dp(14))
         }
+        // Apple's sign-in is a popup (window.open), and a plain WebView has no second
+        // window to put it in, so the player's own 登录 button looks dead. This loads the
+        // same authorization page in this tab, which is a path Apple's service supports
+        // and which the injected script below also offers as a button on the page.
+        actions.addView(barButton(AppLanguage.text(R.string.msg_342)) { startSignIn() })
         // Without this the browser stays signed in as whoever used it last, and the very
         // next poll would hand back the same account again.
         actions.addView(barButton(AppLanguage.text(R.string.msg_332)) {
@@ -191,6 +203,11 @@ class AppleWebSignInActivity : ComponentActivity() {
         mediaPlaybackRequiresUserGesture = false
         // The sign-in form is dense on a car display; a little zoom beats squinting.
         textZoom = 110
+        // MusicKit calls window.open(); with popups disabled that call returns null and
+        // the tap does nothing at all. Allow it so [Popups] can take over the address.
+        setSupportMultipleWindows(true)
+        // The authorization page mixes hosts and a few of its frames are not https-only.
+        mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
@@ -231,6 +248,12 @@ class AppleWebSignInActivity : ComponentActivity() {
      */
     private fun found(token: String) {
         if (pendingToken != null) return
+        // Apple's authorization page ends by redirecting here with the token data in the
+        // URL hash; seeing that is the same as watching the user sign in, so return at once.
+        if (hashSignedIn) {
+            deliver(token)
+            return
+        }
         if (!firstLookDone) {
             firstLookDone = true
             pendingToken = token
@@ -238,6 +261,36 @@ class AppleWebSignInActivity : ComponentActivity() {
             return
         }
         deliver(token)
+    }
+
+    /**
+     * Starts Apple's authorization page through the page's own script.
+     *
+     * The navigation has to come from the page, not from the app: Apple's service only
+     * remembers where to send the token back when the request carries music.apple.com as
+     * its referrer, which a `loadUrl` from here does not.
+     */
+    private fun startSignIn() {
+        if (captured) return
+        status.text = AppLanguage.text(R.string.msg_343)
+        web.evaluateJavascript(
+            "String(typeof window.__amtvSignIn === 'function' && window.__amtvSignIn())"
+        ) { value ->
+            if (captured) return@evaluateJavascript
+            val started = value?.trim()?.trim('"') == "true"
+            if (!started) {
+                // The page has not installed the script yet, or it holds no developer token
+                // to build the address from. Install now and ask the user to tap again.
+                installSignInPage()
+                status.text = AppLanguage.text(R.string.msg_344)
+            }
+        }
+    }
+
+    /** Installs the in-page button and the window.open rewrite. Safe to call repeatedly. */
+    private fun installSignInPage() {
+        if (captured || !::web.isInitialized) return
+        runCatching { web.evaluateJavascript(SIGN_IN_PAGE_JS, null) }
     }
 
     private fun probe(onMissing: (String) -> Unit) {
@@ -293,9 +346,74 @@ class AppleWebSignInActivity : ComponentActivity() {
         override fun onPageFinished(view: WebView, url: String?) {
             super.onPageFinished(view, url)
             if (captured) return
+            // "music.apple.com/#<base64 token data>" is what Apple's authorization service
+            // redirects to when it has no popup to talk to. Treat it as a fresh sign-in.
+            val hash = url?.substringAfter("#", "") ?: ""
+            if (hash.length >= 100) {
+                val decoded = runCatching {
+                    String(android.util.Base64.decode(hash, android.util.Base64.DEFAULT))
+                }.getOrDefault("")
+                if (decoded.contains("musicUserToken")) hashSignedIn = true
+            }
+            installSignInPage()
             // The player writes its token during its own bootstrap, after this callback.
             readCookieJar()?.let { found(it) }
             handler.postDelayed({ probe { } }, 900)
+        }
+
+        override fun onPageCommitVisible(view: WebView, url: String?) {
+            super.onPageCommitVisible(view, url)
+            // Earlier than onPageFinished, so the button is on screen while the page paints.
+            installSignInPage()
+        }
+    }
+
+    /**
+     * MusicKit's sign-in is a popup. With multiple windows allowed the page gets a working
+     * `window.open` handle, and this takes the first address that popup loads and opens it
+     * here instead. The injected script normally prevents the popup from happening at all;
+     * this covers the case where the tap beats the script.
+     */
+    private inner class Popups : WebChromeClient() {
+        override fun onCreateWindow(
+            view: WebView,
+            isDialog: Boolean,
+            isUserGesture: Boolean,
+            resultMsg: Message,
+        ): Boolean {
+            val popup = try {
+                WebView(this@AppleWebSignInActivity)
+            } catch (failure: Throwable) {
+                return false
+            }
+            popup.webViewClient = object : WebViewClient() {
+                override fun onPageStarted(v: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                    val target = url
+                    if (target.isNullOrBlank() || !target.startsWith("http")) return
+                    handler.post {
+                        runCatching { v.stopLoading() }
+                        if (!captured) {
+                            // The popup address is Apple's authorization page; loading it in
+                            // this tab keeps the flow on one browser and lets the redirect
+                            // land where the cookie poll is already watching.
+                            val from = web.url ?: START_URL
+                            web.loadUrl(target, mapOf("Referer" to from))
+                            status.text = AppLanguage.text(R.string.msg_343)
+                        }
+                        runCatching { v.destroy() }
+                    }
+                }
+            }
+            popup.settings.javaScriptEnabled = true
+            popup.settings.domStorageEnabled = true
+            popup.settings.userAgentString = DESKTOP_UA
+            return try {
+                (resultMsg.obj as WebView.WebViewTransport).webView = popup
+                resultMsg.sendToTarget()
+                true
+            } catch (failure: Throwable) {
+                false
+            }
         }
     }
 
