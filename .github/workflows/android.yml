@@ -29,7 +29,9 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: chmod +x ./gradlew
-      - run: ./gradlew :app:testDebugUnitTest --no-daemon
+      # Flavors widened the test task name; the shared sources are what the tests cover, so
+      # one flavor is enough and keeps the job as fast as before.
+      - run: ./gradlew :app:testFullDebugUnitTest --no-daemon
       # Job logs need repo admin to read; annotations are public. Surface every failing
       # test as its own annotation so the run page (and the REST API) names it.
       - name: Name the failing tests
@@ -37,7 +39,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import glob, xml.etree.ElementTree as ET
-          for path in sorted(glob.glob('app/build/test-results/testDebugUnitTest/*.xml')):
+          for path in sorted(glob.glob('app/build/test-results/testFullDebugUnitTest/*.xml')):
               for tc in ET.parse(path).getroot().iter('testcase'):
                   for bad in [*tc.findall('failure'), *tc.findall('error')]:
                       text = (bad.get('message') or bad.text or 'failed').strip().splitlines()
@@ -50,8 +52,8 @@ jobs:
         with:
           name: android-test-reports
           path: |
-            android/app/build/test-results/testDebugUnitTest/
-            android/app/build/reports/tests/testDebugUnitTest/
+            android/app/build/test-results/testFullDebugUnitTest/
+            android/app/build/reports/tests/testFullDebugUnitTest/
           retention-days: 7
           if-no-files-found: ignore
 
@@ -104,26 +106,55 @@ jobs:
           echo "AMTV_KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
           echo "AMTV_KEYSTORE_PASSWORD=android" >> "$GITHUB_ENV"
           keytool -list -keystore "$KEYSTORE" -storepass android | head -4
-      - name: Assemble the release APK
-        run: ./gradlew :app:assembleRelease --no-daemon
-      # A rotated key ships an APK nobody can install. Fail here, before the release is
-      # published, instead of in the user's hands.
-      - name: Verify the APK carries the pinned certificate
+      # The SE channel is a separate delivery line and must never share a certificate with the
+      # full build, so it gets its own key. Same shape as above: cache, then secret.
+      - name: Restore the SE signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/se-signing.p12
+          key: android-signing-se-keystore-v1
+      - name: Install the SE signing key
         env:
-          EXPECTED_SIGNER_SHA256: "B1:35:03:4E:BD:B7:65:ED:83:DA:04:62:56:EF:CC:A3:20:02:6C:C7:F5:FB:8B:CE:CF:2A:AB:A0:E6:65:E1:58"
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_SE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_SE_PASSWORD }}
         run: |
-          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
-          GOT=$(keytool -printcert -jarfile "$APK" | awk '/SHA256:/{print $2; exit}')
-          echo "::notice title=Publish signer::$APK $GOT"
-          if [ "$GOT" != "$EXPECTED_SIGNER_SHA256" ]; then
-            echo "::error title=Signer changed::built with $GOT but the released key is $EXPECTED_SIGNER_SHA256, so this APK cannot install over the current app"
+          KEYSTORE="$HOME/.android/se-signing.p12"
+          mkdir -p "$HOME/.android"
+          if [ ! -s "$KEYSTORE" ] && [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$KEYSTORE"
+          fi
+          if [ ! -s "$KEYSTORE" ]; then
+            echo "::error title=No SE signing key::ANDROID_KEYSTORE_SE_B64 is empty and the cache is cold. Refusing to build an SE APK that cannot install over the previous SE release."
             exit 1
           fi
+          echo "AMTV_KEYSTORE_SE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
+          echo "AMTV_KEYSTORE_SE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          keytool -list -keystore "$KEYSTORE" -storepass "$KEYSTORE_PASSWORD" | head -4
+      - name: Assemble the release APKs
+        run: ./gradlew :app:assembleRelease --no-daemon
+      # A rotated key ships an APK nobody can install. Fail here, before either release is
+      # published, instead of in the user's hands. Two channels, two expected certificates.
+      - name: Verify both APKs carry their pinned certificates
+        env:
+          EXPECTED_SIGNER_SHA256: "B1:35:03:4E:BD:B7:65:ED:83:DA:04:62:56:EF:CC:A3:20:02:6C:C7:F5:FB:8B:CE:CF:2A:AB:A0:E6:65:E1:58"
+          EXPECTED_SIGNER_SE_SHA256: "66:4C:35:0A:D2:6B:A8:21:C4:6A:34:F3:FD:9B:2A:30:49:AB:94:9F:A0:2A:F8:B7:99:0B:6B:E8:FC:11:04:C0"
+        run: |
+          check() {
+            APK="$1"; WANT="$2"
+            GOT=$(keytool -printcert -jarfile "$APK" | awk '/SHA256:/{print $2; exit}')
+            echo "::notice title=Publish signer::$APK $GOT"
+            if [ "$GOT" != "$WANT" ]; then
+              echo "::error title=Signer changed::$APK is signed with $GOT but the channel's key is $WANT, so this APK cannot install over the current app"
+              exit 1
+            fi
+          }
+          check app/build/outputs/apk/full/release/app-full-release.apk "$EXPECTED_SIGNER_SHA256"
+          check app/build/outputs/apk/se/release/app-se-release.apk "$EXPECTED_SIGNER_SE_SHA256"
       # The file name and the release title are the metadata channel: the app reads the
-      # version name from "Apple_Music_Car_<versionName>.apk" and the version code from the
-      # "(<code>)" in the title. Prose in the body can be edited at any time; these two are
+      # version name from "Apple_Music_Car[_SE]_<versionName>.apk" and the version code from
+      # the "(<code>)" in the title. Prose in the body can be edited at any time; these two are
       # written by this step, which is what makes them a contract.
-      - name: Give the APK its release name
+      - name: Give the APKs their release names
         id: apk
         run: |
           # The properties file is checked out with CRLF on some mirrors; a stray \r in the
@@ -132,19 +163,25 @@ jobs:
           VERSION_NAME=$(sed -n 's/^versionName=//p' release-version.properties | tr -d '\r')
           VERSION_CODE=$(sed -n 's/^versionCode=//p' release-version.properties | tr -d '\r')
           APK="Apple_Music_Car_${VERSION_NAME}.apk"
+          SE_APK="Apple_Music_Car_SE_${VERSION_NAME}.apk"
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/$APK"
+          cp app/build/outputs/apk/full/release/app-full-release.apk "dist/$APK"
+          cp app/build/outputs/apk/se/release/app-se-release.apk "dist/$SE_APK"
           ls -l dist/
           echo "name=$APK" >> "$GITHUB_OUTPUT"
+          echo "se_name=$SE_APK" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
       # The app reads one fixed tag and takes the version metadata out of the body, because a
       # fixed tag cannot carry a version number on its own, plus a human changelog above it.
+      # "latest" carries both builds so one page lists everything; "latest-se" is the tag the
+      # SE channel actually polls, which keeps the two update paths independent.
       - name: Publish the "latest" release
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APK_NAME: ${{ steps.apk.outputs.name }}
+          SE_APK_NAME: ${{ steps.apk.outputs.se_name }}
           VERSION_NAME: ${{ steps.apk.outputs.version }}
           VERSION_CODE: ${{ steps.apk.outputs.code }}
         run: |
@@ -154,9 +191,16 @@ jobs:
           # Recreate instead of editing: a stale APK (or an old asset) must not linger next to
           # the new one, and the download URL has to be exactly one unambiguous file.
           gh release delete latest --yes --cleanup-tag 2>/dev/null || true
-          gh release create latest "dist/$APK_NAME" \
+          # Asset order matters: the updater built before this change matches the LAST
+          # "Apple_Music_Car_*.apk" asset, so the full APK is uploaded last and the SE one
+          # never gets mistaken for it by an already-installed app.
+          gh release create latest "dist/$SE_APK_NAME" "dist/$APK_NAME" \
             --title "Apple Music Car $VERSION_NAME ($VERSION_CODE)" \
             --notes-file release-notes.md
+          gh release delete latest-se --yes --cleanup-tag 2>/dev/null || true
+          gh release create latest-se "dist/$SE_APK_NAME" \
+            --title "Apple Music Car SE $VERSION_NAME ($VERSION_CODE)" \
+            --notes-file release-notes-se.md
       - uses: actions/upload-artifact@v4
         with:
           name: apple-music-car-apk

@@ -116,9 +116,26 @@ class AppleWebSignInActivity : ComponentActivity() {
             }
         } catch (failure: Throwable) {
             // MissingWebViewPackageException on units with no WebView provider. Nothing here
-            // can create one, so hand over to the engine that ships in the APK.
+            // can create one, so hand over to the engine that ships in the APK - if this build
+            // has one. The "SE" build does not: say so instead of leaving a blank screen.
             Log.w(TAG, "no system WebView: ${failure.javaClass.simpleName}")
-            geckoFallback.launch(Intent(this, AppleGeckoSignInActivity::class.java))
+            val bundled = BundledBrowserProvider.intent(this)
+            if (bundled != null) {
+                geckoFallback.launch(bundled)
+                return
+            }
+            status.text = AppLanguage.text(R.string.msg_341)
+            val actions = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL or Gravity.END
+                setPadding(dp(20), dp(10), dp(20), dp(14))
+            }
+            actions.addView(barButton(AppLanguage.text(R.string.msg_330)) { cancel() })
+            content.addView(actions, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            ))
+            setContentView(content)
+            onBackPressedDispatcher.addCallback { cancel() }
             return
         }
         web = browser

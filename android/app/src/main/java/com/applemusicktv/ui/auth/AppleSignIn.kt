@@ -10,9 +10,10 @@ import android.webkit.WebView
  *
  * Plenty of car head units ship without Android System WebView - the package is stripped
  * from the AOSP build - and `WebView()` then throws before a single pixel is drawn, which
- * looks like the screen "opening and closing by itself". Those devices use the bundled
- * Gecko engine instead. Devices that do have a WebView keep using it: it is smaller, it is
- * already updated with the system, and it starts instantly.
+ * looks like the screen "opening and closing by itself". The regular build switches to the
+ * bundled Gecko engine there; the "SE" build has no engine, so the screen stays up and
+ * explains what to install. Devices that do have a WebView always use it: it is smaller,
+ * already updated with the system, and starts instantly.
  */
 internal object AppleSignIn {
 
@@ -23,12 +24,15 @@ internal object AppleSignIn {
      * like it ignored the tap).
      */
     fun intent(context: Context): Intent {
-        val target = if (systemWebViewAvailable(context)) {
-            AppleWebSignInActivity::class.java
+        // The WebView screen always succeeds in opening; when it cannot build a WebView it
+        // either hands over to the bundled engine or explains that this build has none.
+        val bundled = BundledBrowserProvider.intent(context)
+        val target = if (systemWebViewAvailable(context) || bundled == null) {
+            Intent(context, AppleWebSignInActivity::class.java)
         } else {
-            AppleGeckoSignInActivity::class.java
+            bundled
         }
-        return Intent(context, target)
+        return target
     }
 
     /**

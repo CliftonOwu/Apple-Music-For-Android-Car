@@ -1,5 +1,6 @@
 package com.applemusicktv.data.updates
 
+import com.applemusicktv.BuildConfig
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -13,11 +14,14 @@ internal const val UPDATE_REPO = "CliftonOwu/Apple-Music-For-Android-Car"
 
 /**
  * Metadata lives where the build writes it, not in prose: the asset is
- * `Apple_Music_Car_<versionName>.apk` and the release title ends with
- * `Apple Music Car <versionName> (<versionCode>)`. A changelog can be edited or arrive
- * shortened at any time; these two fields cannot.
+ * `Apple_Music_Car_<versionName>.apk` (or `Apple_Music_Car_SE_<versionName>.apk` for the SE
+ * channel) and the release title ends with `Apple Music Car <versionName> (<versionCode>)`.
+ * A changelog can be edited or arrive shortened at any time; these two fields cannot.
+ *
+ * A version always starts with a digit, and that is what keeps the two channels apart: the
+ * SE asset also lives in the full release page, and the full parser must not pick it up.
  */
-private val APK_NAME = Regex("""^Apple_Music_Car_(.+)\.apk$""")
+private val APK_NAME = Regex("^" + Regex.escape(BuildConfig.APK_PREFIX) + """(\d[^/]*)\.apk$""")
 private val TITLE_CODE = Regex("""\((\d+)\)\s*$""")
 
 /**
@@ -37,8 +41,11 @@ private const val META_END = "-->"
  *
  * The upstream app ships a hand-maintained `update.json` next to the APK. Here the APK is
  * built by CI, so the least error-prone arrangement is to let the build describe itself:
- * every run rewrites a single `latest` release whose only asset is the APK, and the version
- * lives in that asset's file name. The whole body is handed to the user as the changelog.
+ * every run rewrites a single release whose only asset is the APK, and the version lives in
+ * that asset's file name. The whole body is handed to the user as the changelog.
+ *
+ * The release tag comes from the flavor: `latest` for the build that carries its own browser
+ * engine, `latest-se` for the smaller one that does not.
  *
  * GitHub answers release downloads with a redirect to objects.githubusercontent.com. The
  * shared [updateHttpClient] pins updates to one host and refuses redirects, which is right
@@ -46,7 +53,8 @@ private const val META_END = "-->"
  * redirect-following client.
  */
 class GitHubUpdates(
-    private val apiUrl: String = "https://api.github.com/repos/$UPDATE_REPO/releases/tags/latest",
+    private val apiUrl: String =
+        "https://api.github.com/repos/$UPDATE_REPO/releases/tags/${BuildConfig.UPDATE_TAG}",
 ) {
     val downloadClient: OkHttpClient = OkHttpClient.Builder()
         .followRedirects(true)

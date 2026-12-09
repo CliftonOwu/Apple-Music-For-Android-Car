@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shown under the launcher icon, so the two builds are easy to tell apart on a head unit. -->
+    <string name="app_name">Apple Music Car SE</string>
+</resources>

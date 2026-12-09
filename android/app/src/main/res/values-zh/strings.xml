@@ -340,6 +340,7 @@
     <string name="msg_337" formatted="false">"这台设备之前已经登录过 Apple 账号。点「完成登录」继续，或点「退出登录」换一个账号。"</string>
     <string name="msg_339" formatted="false">"登录页无法启动：%1$s（本机架构 %2$s）"</string>
     <string name="msg_340" formatted="false">"正在启动内置浏览器内核，首次打开需要十几秒…"</string>
+    <string name="msg_341" formatted="false">"这台设备没有系统 WebView，而 SE 版不带内置浏览器内核，登录页无法打开。请改用完整版（自带内核），或在系统里装回 Android System WebView。"</string>
     <string name="playback_section">播放</string>
     <string name="phone_setup_unavailable">"手机配置服务未启动，请检查设置或重启应用"</string>
     <string name="phone_setup_starting">"正在启动手机配置服务…"</string>

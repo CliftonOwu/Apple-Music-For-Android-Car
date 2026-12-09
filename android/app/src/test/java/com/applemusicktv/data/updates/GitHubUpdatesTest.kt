@@ -1,5 +1,6 @@
 package com.applemusicktv.data.updates
 
+import com.applemusicktv.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -35,7 +36,9 @@ class GitHubUpdatesTest {
             .put("assets", array).toString()
     }
 
-    private val apkName = "Apple_Music_Car_3.0-V93.apk"
+    // The asset prefix belongs to the flavor, so this fixture describes whichever channel the
+    // tests were compiled for (full: Apple_Music_Car_, SE: Apple_Music_Car_SE_).
+    private val apkName = BuildConfig.APK_PREFIX + "3.0-V93.apk"
     private val apk = apkName to 6_900_000L
 
     @Test fun versionComesFromTheFileNameAndCodeFromTheTitle() {
@@ -70,6 +73,20 @@ class GitHubUpdatesTest {
         val info = GitHubUpdates().parse(release("内置浏览器内核", assets = listOf(big)))
         assertEquals(312_630_505L, info.size)
         assertEquals("3.0-V93", info.version)
+    }
+
+    @Test fun theOtherChannelAssetIsNotMistakenForThisOne() {
+        // The SE APK sits in the full release page too, so each channel's parser must only
+        // accept its own asset name - otherwise the full build would offer the small APK
+        // (and its different certificate) and the update could never install.
+        val other = if (BuildConfig.APK_PREFIX == "Apple_Music_Car_")
+            "Apple_Music_Car_SE_3.0-V108.apk" else "Apple_Music_Car_3.0-V108.apk"
+        val info = GitHubUpdates().parse(
+            release("", assets = listOf(apkName to 6_900_000L, other to 1_000L))
+        )
+        assertEquals("3.0-V93", info.version)
+        assertEquals(6_900_000L, info.size)
+        assertTrue(info.url.endsWith("/$apkName"))
     }
 
     @Test fun notesAreCappedSoTheSettingsRowStaysReadable() {

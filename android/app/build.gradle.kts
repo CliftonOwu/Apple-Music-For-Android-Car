@@ -51,6 +51,27 @@ val pinnedKeystoreKey: Pair<String, String>? = pinnedKeystoreFile.takeIf { it.is
     }
 }
 
+/**
+ * The SE build is a separate delivery channel and is signed with its own key.
+ *
+ * A different certificate means Android will never let one channel install over the other
+ * (INSTALL_FAILED_UPDATE_INCOMPATIBLE): switching builds is an explicit uninstall, and each
+ * channel's in-app update only accepts APKs signed by its own key.
+ */
+val seKeystoreFile = File(
+    System.getenv("AMTV_KEYSTORE_SE_PATH") ?: System.getProperty("user.home") + "/.android/se-signing.p12"
+)
+val seKeystorePassword = System.getenv("AMTV_KEYSTORE_SE_PASSWORD") ?: "android"
+val seKeystoreKey: Pair<String, String>? = seKeystoreFile.takeIf { it.isFile }?.let { file ->
+    listOf("PKCS12", "JKS").firstNotNullOfOrNull { type ->
+        runCatching {
+            val store = KeyStore.getInstance(type)
+            file.inputStream().use { input -> store.load(input, seKeystorePassword.toCharArray()) }
+            store.aliases().toList().firstOrNull()?.let { alias: String -> type to alias }
+        }.getOrNull()
+    }
+}
+
 android {
     namespace = "com.applemusicktv"
     compileSdk = 35
@@ -90,6 +111,45 @@ android {
                 keyPassword = System.getenv("AMTV_KEY_PASSWORD") ?: pinnedKeystorePassword
             }
         }
+        if (seKeystoreKey != null) {
+            create("se") {
+                storeFile = seKeystoreFile
+                storeType = seKeystoreKey.first
+                storePassword = seKeystorePassword
+                keyAlias = seKeystoreKey.second
+                keyPassword = System.getenv("AMTV_KEY_PASSWORD_SE") ?: seKeystorePassword
+            }
+        }
+    }
+
+    // Which key a variant is signed with is a property of the channel, not of the build type.
+    val fullReleaseSigning = if (pinnedKeystoreKey != null)
+        signingConfigs.getByName("pinned") else signingConfigs.getByName("debug")
+    // A clone without the SE key still builds; CI verifies the certificate before publishing.
+    val seReleaseSigning = if (seKeystoreKey != null)
+        signingConfigs.getByName("se") else fullReleaseSigning
+
+    /**
+     * Two delivery channels from one source tree:
+     *  - `full` packs the GeckoView engine (~300 MB) and can sign in anywhere;
+     *  - `se` packs no engine (a few MB) and needs the device's own Android System WebView.
+     * Each has its own signing key, its own update tag and its own APK name prefix, so a
+     * release of one can never be offered to the other.
+     */
+    flavorDimensions += "engine"
+    productFlavors {
+        create("full") {
+            dimension = "engine"
+            signingConfig = fullReleaseSigning
+            buildConfigField("String", "UPDATE_TAG", "\"latest\"")
+            buildConfigField("String", "APK_PREFIX", "\"Apple_Music_Car_\"")
+        }
+        create("se") {
+            dimension = "engine"
+            signingConfig = seReleaseSigning
+            buildConfigField("String", "UPDATE_TAG", "\"latest-se\"")
+            buildConfigField("String", "APK_PREFIX", "\"Apple_Music_Car_SE_\"")
+        }
     }
 
     buildTypes {
@@ -97,10 +157,8 @@ android {
             isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
-            // Continue the installed candidate's certificate so the in-app update can overwrite
-            // it. The build type and debuggable flag stay Release regardless of the key's name.
-            signingConfig = if (pinnedKeystoreKey != null)
-                signingConfigs.getByName("pinned") else signingConfigs.getByName("debug")
+            // Signing comes from the flavor above: the two channels must carry different
+            // certificates; see the SE keystore comment at the top of this file.
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -187,11 +245,12 @@ dependencies {
     implementation(files("libs/media3-ffmpeg.jar"))
 
     // Browser engine fallback, used only when the device has no system WebView at all.
-    // Gecko is a full browser: this is the reason the APK is large.
+    // Gecko is a full browser: this is the reason the full APK is large, and it is the one
+    // dependency the SE channel leaves out.
     // 136 on purpose: from 137 onwards GeckoView depends on androidx.media3 1.11, which
     // requires compileSdk 37, and that would drag the whole app (and the media3 the
     // player already uses) up with it. 136 still uses ExoPlayer2.
-    implementation("org.mozilla.geckoview:geckoview:136.0.20250317200840")
+    "fullImplementation"("org.mozilla.geckoview:geckoview:136.0.20250317200840")
 
     // Network
     implementation("com.squareup.retrofit2:retrofit:2.11.0")

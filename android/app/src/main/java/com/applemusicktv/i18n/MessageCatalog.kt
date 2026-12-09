@@ -349,6 +349,7 @@ internal object MessageCatalog {
         R.string.msg_337 to ("这台设备之前已经登录过 Apple 账号。点「完成登录」继续，或点「退出登录」换一个账号。" to "This device is already signed in to an Apple account. Tap Finish sign-in to continue, or Sign out to use another account."),
         R.string.msg_339 to ("登录页无法启动：%1\$s（本机架构 %2\$s）" to "The sign-in page could not start: %1\$s (device ABI %2\$s)"),
         R.string.msg_340 to ("正在启动内置浏览器内核，首次打开需要十几秒…" to "Starting the built-in browser engine; the first launch takes a while…"),
+        R.string.msg_341 to ("这台设备没有系统 WebView，而 SE 版不带内置浏览器内核，登录页无法打开。请改用完整版（自带内核），或在系统里装回 Android System WebView。" to "This device has no Android System WebView, and the SE build ships no browser engine, so the sign-in page cannot open. Install the full build (it carries its own engine), or add Android System WebView to the system."),
         R.string.playback_section to ("播放" to "Playback"),
     )
 }
