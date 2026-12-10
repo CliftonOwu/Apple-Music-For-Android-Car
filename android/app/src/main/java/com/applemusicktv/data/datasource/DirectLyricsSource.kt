@@ -19,6 +19,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import javax.inject.Named
 
+/** Characters that only exist in one of the two Chinese editions, for the line-level tie-break. */
+private const val HANS_ONLY = "们这说会时爱对开关门问间还过语词经历样团结队边给带铁银钱东车轮软轻"
+private const val HANT_ONLY = "們這說會時愛對開關門問間還過語詞經歷樣團結隊邊給帶鐵銀錢東車輪軟輕"
+
 @Singleton
 class DirectLyricsSource @Inject constructor(
     private val appleClient: AppleDirectClient,
@@ -73,14 +77,21 @@ class DirectLyricsSource @Inject constructor(
         val catalogId = if (isLibrary) resolveCatalogId(songId) else songId
 
         val ttmlLines = if (catalogId.isNotEmpty()) tryAppleTtml(catalogId, sf, isLibrary = false, headers) else emptyList()
-        if (ttmlLines.isNotEmpty()) return@withContext ttmlLines.also { store(songId, it) }
+        if (ttmlLines.isNotEmpty()) {
+            com.applemusicktv.data.NetworkLog.line("LYRICS", "source=apple song=$songId lines=${ttmlLines.size}")
+            return@withContext ttmlLines.also { store(songId, it) }
+        }
 
         // 2. lrclib fallback
         if (title.isNotEmpty() && artist.isNotEmpty()) {
             val lrc = tryLrclib(title, artist, durationSec)
-            if (lrc.isNotEmpty()) return@withContext lrc.also { store(songId, it) }
+            if (lrc.isNotEmpty()) {
+                com.applemusicktv.data.NetworkLog.line("LYRICS", "source=lrclib song=$songId lines=${lrc.size}")
+                return@withContext lrc.also { store(songId, it) }
+            }
         }
 
+        com.applemusicktv.data.NetworkLog.line("LYRICS", "source=none song=$songId sf=$sf")
         emptyList()
     }
 
@@ -146,6 +157,8 @@ class DirectLyricsSource @Inject constructor(
                             Log.d("DirectLyrics", "Apple $suffix: ${lines.size} lines for $songId")
                             return lines
                         }
+                        com.applemusicktv.data.NetworkLog.line(
+                            "LYRICS", "apple $suffix http=${resp.code} parsed 0 (ttml=${ttml.length}) song=$songId")
                     } catch (e: CancellationException) { throw e } catch (_: Exception) {}
                 }
             }
@@ -294,13 +307,44 @@ class DirectLyricsSource @Inject constructor(
             val matching = all.filter { scriptOf(it.lang) == preferredScript }
             if (matching.isNotEmpty()) kept = matching
         }
-        // Worth a line in the log either way: it is the difference between "Apple sent only
-        // one edition" (a language/storefront question) and "it sent both and we picked one".
-        if (scripts.isNotEmpty()) Log.i("DirectLyrics", "TTML scripts=$scripts preferred=$preferredScript kept=${kept.size}/${all.size}")
-        return kept.groupBy { it.startMs }.values.flatMap { sameTime ->
-            val originals = sameTime.filter { !it.translation }
-            if (originals.isNotEmpty()) originals else sameTime
-        }.sortedBy { it.startMs }
+        // Worth a line in the app's own log either way: it is the difference between "Apple
+        // sent only one edition" (a language/storefront question) and "it sent both and we
+        // picked one". android.util.Log never reaches the bug report, so this goes to the
+        // same buffer the report prints.
+        com.applemusicktv.data.NetworkLog.line(
+            "LYRICS", "ttml scripts=${scripts.ifEmpty { listOf("none") }} prefer=$preferredScript kept=${kept.size}/${all.size}")
+        return kept.groupBy { it.startMs }.values.flatMap { sameTime -> pickOne(sameTime, preferredScript) }
+            .sortedBy { it.startMs }
+    }
+
+    /**
+     * One line per timestamp.
+     *
+     * A timestamp can carry the original plus a translation, and for Chinese songs the pair is
+     * sometimes the 繁体 original with the 简体 translation (or the other way round) instead of
+     * two language blocks. Prefer the edition whose language tag — or, failing that, whose own
+     * characters — match the script the app asked for; only then fall back to "original beats
+     * translation". A single candidate is always kept as is, so nothing is ever converted.
+     */
+    private fun pickOne(sameTime: List<Paragraph>, preferredScript: String?): List<Paragraph> {
+        if (sameTime.size <= 1) return sameTime
+        if (preferredScript == "hans") {
+            sameTime.firstOrNull { scriptOf(it.lang) == "hans" }?.let { return listOf(it) }
+            sameTime.firstOrNull { looksSimplified(paragraphText(it.node, omitBackground = true)) }?.let { return listOf(it) }
+        }
+        val originals = sameTime.filter { !it.translation }
+        return if (originals.isNotEmpty()) originals else sameTime
+    }
+
+    /** Character-level 简/繁 guess, used only to choose between two editions of the same line. */
+    private fun looksSimplified(text: String): Boolean {
+        var hans = 0
+        var hant = 0
+        for (c in text) {
+            if (HANS_ONLY.indexOf(c) >= 0) hans++
+            if (HANT_ONLY.indexOf(c) >= 0) hant++
+        }
+        return hans > hant
     }
 
     /** "hans" / "hant" for a Chinese language tag, null for anything else. */

@@ -84,4 +84,23 @@ class LyricsStorefrontFallbackTest {
             com.applemusicktv.i18n.AppLanguage.select(com.applemusicktv.i18n.LanguageChoice.System)
         }
     }
+
+    /** Same timestamp: a 繁体 original next to its 简体 translation line. */
+    @Test fun simplifiedTranslationWinsOverTraditionalOriginal()=runBlocking {
+        com.applemusicktv.i18n.AppLanguage.select(com.applemusicktv.i18n.LanguageChoice.Chinese)
+        try {
+            val paired="""
+                <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata">
+                  <body><div xml:lang="zh-Hant">
+                    <p begin="0s" end="1s">我們的歌</p>
+                    <p begin="0s" end="1s" ttm:role="x-translation">我们的歌</p>
+                  </div></body>
+                </tt>
+            """.trimIndent()
+            val lines=source(paired).getLyrics("702","cn")
+            assertEquals(listOf("我们的歌"), lines.map { it.text })
+        } finally {
+            com.applemusicktv.i18n.AppLanguage.select(com.applemusicktv.i18n.LanguageChoice.System)
+        }
+    }
 }
