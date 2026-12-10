@@ -117,7 +117,6 @@ class LyricsStorefrontFallbackTest {
             com.applemusicktv.i18n.AppLanguage.select(com.applemusicktv.i18n.LanguageChoice.System)
         }
     }
-}
 
     /** Same timestamp: a 繁体 original next to its 简体 translation line. */
     @Test fun simplifiedTranslationWinsOverTraditionalOriginal()=runBlocking {
