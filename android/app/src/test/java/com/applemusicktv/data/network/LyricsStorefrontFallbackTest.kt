@@ -74,16 +74,50 @@ class LyricsStorefrontFallbackTest {
         }
     }
 
-    @Test fun singleEditionIsKeptAsIs()=runBlocking {
+    /** The bug report's case: Apple only sends 繁体, so the app has to convert it itself. */
+    @Test fun singleTraditionalEditionIsConvertedForAChineseUi()=runBlocking {
         com.applemusicktv.i18n.AppLanguage.select(com.applemusicktv.i18n.LanguageChoice.Chinese)
         try {
             val onlyHant=bothEditions.substringBefore("""<div xml:lang="zh-Hans">""")+"""</body></tt>"""
             val lines=source(onlyHant).getLyrics("701","cn")
+            assertEquals(listOf("我们的歌","时间"), lines.map { it.text })
+        } finally {
+            com.applemusicktv.i18n.AppLanguage.select(com.applemusicktv.i18n.LanguageChoice.System)
+        }
+    }
+
+    /** An English UI keeps whatever edition the song/storefront yields. */
+    @Test fun englishUiLeavesTheEditionAlone()=runBlocking {
+        com.applemusicktv.i18n.AppLanguage.select(com.applemusicktv.i18n.LanguageChoice.English)
+        try {
+            val onlyHant=bothEditions.substringBefore("""<div xml:lang="zh-Hans">""")+"""</body></tt>"""
+            val lines=source(onlyHant).getLyrics("703","cn")
             assertEquals(listOf("我們的歌","時間"), lines.map { it.text })
         } finally {
             com.applemusicktv.i18n.AppLanguage.select(com.applemusicktv.i18n.LanguageChoice.System)
         }
     }
+
+    /** The word spans must convert in step with the line, or the wipe loses them. */
+    @Test fun wordSpansStayAlignedWithTheConvertedLine()=runBlocking {
+        com.applemusicktv.i18n.AppLanguage.select(com.applemusicktv.i18n.LanguageChoice.Chinese)
+        try {
+            val wordTimed="""
+                <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata">
+                  <body><div xml:lang="zh-Hant">
+                    <p begin="0s" end="2s"><span begin="0s" end="1s">我們</span><span begin="1s" end="2s">的歌</span></p>
+                  </div></body>
+                </tt>
+            """.trimIndent()
+            val line=source(wordTimed).getLyrics("704","cn").single()
+            assertEquals("我们的歌", line.text)
+            assertEquals(listOf("我们","的歌"), line.words.map { it.text })
+            line.words.forEach { assertTrue("span '${it.text}' is not in '${line.text}'", line.text.contains(it.text)) }
+        } finally {
+            com.applemusicktv.i18n.AppLanguage.select(com.applemusicktv.i18n.LanguageChoice.System)
+        }
+    }
+}
 
     /** Same timestamp: a 繁体 original next to its 简体 translation line. */
     @Test fun simplifiedTranslationWinsOverTraditionalOriginal()=runBlocking {

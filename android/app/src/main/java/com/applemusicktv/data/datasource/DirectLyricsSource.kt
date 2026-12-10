@@ -9,6 +9,7 @@ import com.applemusicktv.media.awaitTextResponse
 import kotlinx.coroutines.CancellationException
 import com.applemusicktv.data.MutPreferences
 import com.applemusicktv.data.network.DirectAppleApi
+import com.applemusicktv.data.text.SimplifiedChinese
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -78,16 +79,18 @@ class DirectLyricsSource @Inject constructor(
 
         val ttmlLines = if (catalogId.isNotEmpty()) tryAppleTtml(catalogId, sf, isLibrary = false, headers) else emptyList()
         if (ttmlLines.isNotEmpty()) {
-            com.applemusicktv.data.NetworkLog.line("LYRICS", "source=apple song=$songId lines=${ttmlLines.size}")
-            return@withContext ttmlLines.also { store(songId, it) }
+            val lines = localize(ttmlLines, songId, "apple")
+            com.applemusicktv.data.NetworkLog.line("LYRICS", "source=apple song=$songId lines=${lines.size}")
+            return@withContext lines.also { store(songId, it) }
         }
 
-        // 2. lrclib fallback
+        // 2. lrclib fallback — community lyrics are as likely to be 繁体 as Apple's are.
         if (title.isNotEmpty() && artist.isNotEmpty()) {
             val lrc = tryLrclib(title, artist, durationSec)
             if (lrc.isNotEmpty()) {
-                com.applemusicktv.data.NetworkLog.line("LYRICS", "source=lrclib song=$songId lines=${lrc.size}")
-                return@withContext lrc.also { store(songId, it) }
+                val lines = localize(lrc, songId, "lrclib")
+                com.applemusicktv.data.NetworkLog.line("LYRICS", "source=lrclib song=$songId lines=${lines.size}")
+                return@withContext lines.also { store(songId, it) }
             }
         }
 
@@ -184,6 +187,37 @@ class DirectLyricsSource @Inject constructor(
 
     /** The script this build prefers when the payload carries more than one Chinese edition. */
     private fun preferredScript(): String? = if (lyricLanguage() == null) null else "hans"
+
+    /**
+     * Normalize whatever edition came back to the one the app's language expects.
+     *
+     * Picking Apple's 简体 block when it is present happens earlier, in [chooseParagraphs]. This
+     * is the last resort for the case the bug report showed: the payload only had
+     * `<div xml:lang="zh-Hant">` (see [SimplifiedChinese]), or the lyrics came from lrclib,
+     * whose Chinese entries are usually uploaded in 繁体. A 简体 UI simply must not show 繁体.
+     *
+     * Line text and every word span go through the same mapping, so the karaoke wipe
+     * (`line.text.indexOf(word.text)`) still finds its spans.
+     */
+    private fun localize(lines: List<LyricLine>, songId: String, from: String): List<LyricLine> {
+        if (lines.isEmpty() || lyricLanguage() == null) return lines
+        var changed = 0
+        val out = lines.map { line ->
+            val text = SimplifiedChinese.convert(line.text)
+            val words = line.words.map { it.copy(text = SimplifiedChinese.convert(it.text)) }
+            val background = line.background?.let { bg ->
+                bg.copy(text = SimplifiedChinese.convert(bg.text),
+                    words = bg.words.map { it.copy(text = SimplifiedChinese.convert(it.text)) })
+            }
+            if (text != line.text) changed++
+            line.copy(text = text, words = words, background = background)
+        }
+        if (changed > 0) {
+            com.applemusicktv.data.NetworkLog.line(
+                "LYRICS", "t2s source=$from song=$songId lines=$changed/${lines.size}")
+        }
+        return out
+    }
 
     internal suspend fun tryLrclib(title: String, artist: String, durationSec: Long): List<LyricLine> {
         val enc = { s: String -> java.net.URLEncoder.encode(s, "UTF-8") }
