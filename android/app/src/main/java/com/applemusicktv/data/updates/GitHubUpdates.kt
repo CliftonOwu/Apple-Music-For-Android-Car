@@ -62,11 +62,17 @@ class GitHubUpdates(
         .build()
 
     suspend fun check(): UpdateInfo = withContext(Dispatchers.IO) {
+        // Ask for a URL no cache has seen before. A carrier proxy or the head unit's tethered
+        // link happily replays a months-old release body otherwise, and the dialog then shows
+        // changelog text that has nothing to do with the version it is offering. GitHub ignores
+        // the extra parameter; caches treat it as a different resource.
+        val fresh = apiUrl + (if (apiUrl.contains('?')) "&" else "?") + "u=" + System.currentTimeMillis()
         val response = downloadClient.newCall(
-            Request.Builder().url(apiUrl)
+            Request.Builder().url(fresh)
                 .header("Accept", "application/vnd.github+json")
                 .header("X-GitHub-Api-Version", "2022-11-28")
                 .cacheControl(CacheControl.FORCE_NETWORK)
+                .header("Cache-Control", "no-store")
                 .build()
         ).execute()
         response.use {

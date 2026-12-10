@@ -9,10 +9,12 @@ import android.app.NotificationManager
 import com.applemusicktv.data.cache.AppDiskCache
 import com.applemusicktv.data.cache.CacheLimits
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.view.KeyEvent
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.annotation.OptIn
@@ -201,6 +203,11 @@ private const val LYRICS_BASELINE_MS = 200L
  *  delays the actual sound by roughly this much; an estimate, since Android exposes no exact figure. */
 private const val BT_DELTA_MS = 350L
 
+/** Media button intents carry the key event itself; anything else has nothing to handle. */
+@Suppress("DEPRECATION")
+private fun mediaKeyEvent(intent: Intent): KeyEvent? =
+    intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT)
+
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -341,6 +348,10 @@ class PlayerViewModel @Inject constructor(
     private var hasPlayedSomething = false
     var nowPlayingVisible = false
     private var mediaSession: androidx.media3.session.MediaSession? = null
+    // A single hardware press can arrive twice: once as a media button intent (handled in the
+    // session callback) and once as a player command on the wrapper below. The system sends
+    // both within a few milliseconds, so a short guard keeps one press from skipping twice.
+    private var lastMediaSkipAt = 0L
     fun showEmptyLyricsNotice(songId: String, generation: Long) = lyricsFailureNotice.showWhenReady(songId,generation)
     private var lyricsJob: kotlinx.coroutines.Job? = null
     private var lyricsLoadGeneration = 0L
@@ -1050,7 +1061,7 @@ class PlayerViewModel @Inject constructor(
     @OptIn(UnstableApi::class)
     @Suppress("DEPRECATION")
     private fun buildMediaSession(exo: ExoPlayer): androidx.media3.session.MediaSession =
-        androidx.media3.session.MediaSession.Builder(context, exo)
+        androidx.media3.session.MediaSession.Builder(context, sessionPlayer(exo))
             .setCallback(object : androidx.media3.session.MediaSession.Callback {
                 override fun onConnect(
                     session: androidx.media3.session.MediaSession,
@@ -1079,30 +1090,103 @@ class PlayerViewModel @Inject constructor(
                 }
 
                 /**
-                 * Skipping is [next] / [prev], not a player playlist move, so the session routes
-                 * those commands back into the app. Play/pause needs no interception: those act
-                 * on the player directly.
+                 * Raw media buttons arrive here before they are translated into player commands.
+                 * Handling the key codes directly keeps next/previous working even when a device
+                 * sends them as KEYCODE_MEDIA_* instead of a transport command, and it is the only
+                 * place that sees a press the player itself has no command for.
                  */
-                override fun onPlayerCommandRequest(
-                    session: androidx.media3.session.MediaSession,
-                    controller: androidx.media3.session.MediaSession.ControllerInfo,
-                    command: Int,
-                ): Int {
-                    when (command) {
-                        Player.COMMAND_SEEK_TO_NEXT,
-                        Player.COMMAND_SEEK_TO_PREVIOUS,
-                        Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> {
-                            next()
-                            return androidx.media3.session.SessionResult.RESULT_SUCCESS
-                        }
-                        Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> {
-                            prev()
-                            return androidx.media3.session.SessionResult.RESULT_SUCCESS
-                        }
+                override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
+                    val event = mediaKeyEvent(mediaButtonIntent) ?: return false
+                    if (event.action != KeyEvent.ACTION_DOWN) {
+                        // Consume the matching up event as well; nothing else should see it.
+                        return true
                     }
-                    return super.onPlayerCommandRequest(session, controller, command)
+                    when (event.keyCode) {
+                        KeyEvent.KEYCODE_MEDIA_NEXT,
+                        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> mediaSkip(forward = true)
+                        KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+                        KeyEvent.KEYCODE_MEDIA_REWIND -> mediaSkip(forward = false)
+                        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> togglePlayPause()
+                        KeyEvent.KEYCODE_MEDIA_PLAY -> resume()
+                        KeyEvent.KEYCODE_MEDIA_PAUSE -> pause()
+                        else -> return false
+                    }
+                    return true
                 }
             }).build()
+
+    /** Wraps the raw player once, so rebuilds do not stack wrappers. */
+    private fun sessionPlayer(exo: ExoPlayer): Player =
+        if (exo is SessionPlayer) exo else SessionPlayer(exo)
+
+    /**
+     * The player exactly as the media session sees it.
+     *
+     * The queue lives in this ViewModel and the ExoPlayer holds a single item, so its timeline
+     * has no next entry. A session built on that reports "nothing to skip", hides next, and —
+     * the part that mattered in practice — drops the hardware key without an error. Previous
+     * still worked because a single-item player always offers "seek to previous" (restart), so
+     * the asymmetry looked like a broken button rather than a missing command.
+     *
+     * This wrapper claims the skip commands and answers hasNext/hasPrevious from the app queue,
+     * then turns an actual skip into [next] / [prev] - the same calls the on-screen controls
+     * make. Everything else is forwarded untouched.
+     */
+    @OptIn(UnstableApi::class)
+    @Suppress("DEPRECATION")
+    private inner class SessionPlayer(base: ExoPlayer) :
+        androidx.media3.common.ForwardingPlayer(base) {
+
+        override fun getAvailableCommands(): Player.Commands {
+            val base = super.getAvailableCommands()
+            if (!canSkip()) return base
+            return base.buildUpon()
+                .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                .add(Player.COMMAND_SEEK_TO_NEXT)
+                .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+                .build()
+        }
+
+        /** Commands are checked one by one too; both answers must agree with the set above. */
+        override fun isCommandAvailable(command: Int): Boolean {
+            if (canSkip()) {
+                when (command) {
+                    Player.COMMAND_SEEK_TO_NEXT,
+                    Player.COMMAND_SEEK_TO_PREVIOUS,
+                    Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                    Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> return true
+                }
+            }
+            return super.isCommandAvailable(command)
+        }
+
+        override fun hasNextMediaItem(): Boolean =
+            super.hasNextMediaItem() || canSkip()
+
+        override fun hasPreviousMediaItem(): Boolean =
+            super.hasPreviousMediaItem() || canSkip()
+
+        override fun seekToNext() { mediaSkip(forward = true) }
+
+        override fun seekToNextMediaItem() { mediaSkip(forward = true) }
+
+        override fun seekToPrevious() { mediaSkip(forward = false) }
+
+        override fun seekToPreviousMediaItem() { mediaSkip(forward = false) }
+    }
+
+    /** One skip per press, no matter how many routes the system used to deliver it. */
+    private fun mediaSkip(forward: Boolean) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastMediaSkipAt < 250L) return
+        lastMediaSkipAt = now
+        if (forward) next() else prev()
+    }
+
+    /** Live radio is one continuous stream and a station cannot be skipped, so neither can these. */
+    private fun canSkip(): Boolean =
+        _state.value.stationLaunch == null && !radioActive
 
     /**
      * The player's commands plus the four skip commands, so a controller is allowed to ask for

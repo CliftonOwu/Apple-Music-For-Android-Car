@@ -260,7 +260,15 @@ fun DevMenuScreen(
             else -> tx("更新失败", "Update failed")
         }
         val message = when (update.phase) {
-            "available" -> "${update.info?.version?.removePrefix("3.0-")}\n${update.info?.notes.orEmpty()}"
+            "available" -> update.info?.let { info ->
+                // An empty body is possible (a release published without notes); say so instead
+                // of showing a version number and a blank box.
+                val notes = info.notes.trim().ifEmpty {
+                    tx("本次更新未附带说明，可在 Releases 页面查看详情。",
+                        "No changelog was attached; see the Releases page for details.")
+                }
+                "${info.version.removePrefix("3.0-")}\n$notes"
+            }.orEmpty()
             "latest" -> tx("当前版本已是最新版本。", "You have the latest version.")
             "permission" -> tx("请允许从此来源安装，返回后点击「确定」以继续安装。", "Allow installation from this source, then return and select OK to continue installation.")
             "incompatible" -> tx("新版本需要更新的 Android 系统。", "The new version requires a newer Android version.")
