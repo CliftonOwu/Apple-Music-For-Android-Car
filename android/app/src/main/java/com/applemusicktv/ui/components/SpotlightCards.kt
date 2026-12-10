@@ -22,8 +22,13 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.*
@@ -47,6 +52,34 @@ private fun spotlightLabel(album: Album): String = when {
 }
 
 /**
+ * Height of the three-line caption that sits above a spotlight card's artwork.
+ *
+ * It used to be a flat 58dp so every card's picture started at the same Y — stations and
+ * curators carry no artist line, and without a shared block they shifted the whole row. That
+ * 58dp was measured against Latin metrics; the CJK fallback needs more, so once the app's type
+ * scale went up the third line (the artist) ran past the bottom edge and was cut in half.
+ * Measuring the three lines keeps the alignment and lets the block grow with the text.
+ */
+@Composable
+private fun spotlightCaptionHeight(): Dp {
+    val density = LocalDensity.current
+    // Text below resolves LocalTextStyle, so the measurement has to start from the same base
+    // or a bundled font family would make the measured block the wrong height.
+    val base = LocalTextStyle.current
+    val measurer = rememberTextMeasurer()
+    return remember(density, base) {
+        with(density) {
+            fun line(size: TextUnit, weight: FontWeight = FontWeight.Normal) =
+                measurer.measure("歌", base.merge(TextStyle(fontSize = size, fontWeight = weight))).size.height
+            val texts = line(10.sp, FontWeight.Bold) + line(15.sp, FontWeight.Bold) + line(12.sp)
+            val gaps = 3.dp.roundToPx() + 1.dp.roundToPx()
+            // 2dp of slack: a rendered line is not exactly ascent + descent.
+            (texts + gaps + 2.dp.roundToPx()).toDp()
+        }
+    }
+}
+
+/**
  * Big landscape editorial card for the Browse "新内容" spotlight row. Layout matches apple.com: the
  * label / title / subtitle sit ABOVE the image; the wide art (its own aspect ratio) sits below with
  * the short editorial blurb captioned bottom-left over a soft scrim.
@@ -66,8 +99,8 @@ fun SpotlightHeroCard(album: Album, width: Int = 360, onClick: () -> Unit) {
     ) {
         Column(Modifier.width(width.dp).padding(horizontal = 2.dp)) {
             // Fixed-height text block so every card's image starts at the same Y — radio/curator
-            // cards have no artist line and were misaligning the row.
-            Column(Modifier.height(58.dp)) {
+            // cards have no artist line and were misaligning the row. Measured, not hard-coded.
+            Column(Modifier.height(spotlightCaptionHeight())) {
                 Text(spotlightLabel(album), color = com.applemusicktv.ui.theme.AppPalette.secondary, fontSize = 10.sp,
                     fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp, maxLines = 1)
                 Spacer(Modifier.height(3.dp))
