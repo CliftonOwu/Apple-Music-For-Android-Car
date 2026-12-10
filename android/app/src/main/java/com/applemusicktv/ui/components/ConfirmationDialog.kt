@@ -14,6 +14,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -33,10 +39,28 @@ internal fun ConfirmationDialog(
     focusConfirm: Boolean = false,
 ) {
     val initialFocus = remember { FocusRequester() }
+    val bodyScroll = rememberScrollState()
+    // The changelog overflows the 320dp window, and the scrolling text is not a focus target,
+    // so on a remote only touch could ever reach the tail: the notes looked like they ended
+    // early. Up/Down on the focused button now pages the text; nothing else in this dialog
+    // uses those two directions, and short bodies keep the keys untouched.
+    val pageStep = with(LocalDensity.current) { 96.dp.toPx() }
     MotionDialog(onDismissRequest = onDismiss) {
         Column(
             Modifier.menuInitialFocus(initialFocus).width(400.dp).testTag("confirmationDialog")
-                .background(com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFFF5F5F7), Color(0xFF222225)), RoundedCornerShape(20.dp)).padding(28.dp),
+                .background(com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFFF5F5F7), Color(0xFF222225)), RoundedCornerShape(20.dp)).padding(28.dp)
+                .onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown || bodyScroll.maxValue <= 0) return@onPreviewKeyEvent false
+                    when (event.key) {
+                        Key.DirectionDown -> if (bodyScroll.value < bodyScroll.maxValue) {
+                            bodyScroll.dispatchRawDelta(pageStep); true
+                        } else false
+                        Key.DirectionUp -> if (bodyScroll.value > 0) {
+                            bodyScroll.dispatchRawDelta(-pageStep); true
+                        } else false
+                        else -> false
+                    }
+                },
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFF1D1D1F), Color(0xFFF5F5F7)))
@@ -44,7 +68,7 @@ internal fun ConfirmationDialog(
             // letting a long body push the buttons off a 540dp screen.
             Text(message, fontSize = 14.sp, lineHeight = 22.sp, color = com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFF6E6E73), Color(0xFFB1B1B8)),
                 modifier = Modifier.heightIn(min = 42.dp, max = 320.dp)
-                    .verticalScroll(rememberScrollState()))
+                    .verticalScroll(bodyScroll))
             Spacer(Modifier.height(4.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ConfirmationButton(tr(R.string.msg_298), com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFFE8E8ED), Color(0xFF38383D)), Modifier.weight(1f).then(if (!focusConfirm) Modifier.focusRequester(initialFocus) else Modifier), onDismiss)

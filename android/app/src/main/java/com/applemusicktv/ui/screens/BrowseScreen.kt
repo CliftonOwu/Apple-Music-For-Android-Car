@@ -291,8 +291,8 @@ private fun BrowseVideoRow(title: String, videos: List<com.applemusicktv.data.mo
                     scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
                     colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent),
                 ) {
-                    Column(Modifier.width(230.dp)) {
-                        Box(Modifier.width(230.dp).height(129.dp).focusedArtworkBorder(RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).background(com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFFF5F5F7), Color(0xFF222225)))) {
+                    Column(Modifier.width(288.dp)) {
+                        Box(Modifier.width(288.dp).height(162.dp).focusedArtworkBorder(RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).background(com.applemusicktv.ui.theme.AppPalette.adaptive(Color(0xFFF5F5F7), Color(0xFF222225)))) {
                             if (v.artworkUrl != null)
                                 AsyncImage(model = v.artworkUrl(480), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                             Box(Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFFA233B)).padding(horizontal = 5.dp, vertical = 1.dp)) {
@@ -336,7 +336,9 @@ private fun BrowseRow(
                 val isStation = album.id.startsWith("ra.")
                 val isCurator = album.id.startsWith("ac-") || album.id.startsWith("c-") || album.id.startsWith("mr-")
                 val isSong = album.type == "songs"
-                AlbumCard(album = album, size = 130, onClick = {
+                // Shelves under the spotlight hero were asked to be a quarter bigger; the
+                // hero row above keeps its own width.
+                AlbumCard(album = album, size = 162, onClick = {
                     when {
                         isCurator -> onCuratorClick(album.id)
                         isStation -> playerVm?.playStation(album.id, album.artworkUrl(600), album.title)
@@ -349,7 +351,7 @@ private fun BrowseRow(
             // "更多" — opens the shelf's full editorial room (e.g. Daily Top 100 → all 100 country
             // lists). Only shown when Apple actually gave this shelf a room.
             if (roomId != null) {
-                item(key = "more-$roomId") { SeeAllCard(size = 130) { onSeeAll(roomId) } }
+                item(key = "more-$roomId") { SeeAllCard(size = 162) { onSeeAll(roomId) } }
             }
         }
     }

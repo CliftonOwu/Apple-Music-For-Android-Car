@@ -170,8 +170,10 @@ private fun ContentRow(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 items(section.albums, key = { it.id }, contentType = { "gradient" }) { album ->
+                    // Every shelf under the hero row was asked to be a quarter bigger; the hero
+                    // keeps its own sizing, which is why it is untouched here and below.
                     com.applemusicktv.ui.components.GradientCard(
-                        album = album, width = 250,
+                        album = album, width = 312,
                         onClick = { openCard(album) },
                         onLongClick = { if (album.id.startsWith("pl.") || album.id.startsWith("p.")) playerVm.shufflePlayPlaylist(album.id) },
                         motionEnabled = motionEnabled,
@@ -200,7 +202,7 @@ private fun ContentRow(
                 val isCategory = album.id.startsWith("ac-") || album.id.startsWith("c-") || album.id.startsWith("mr-")
                 AlbumCard(
                     album = album,
-                    size = 130,
+                    size = 162,
                     onClick = {
                         when {
                             isCategory -> onCategoryClick(album.id)
