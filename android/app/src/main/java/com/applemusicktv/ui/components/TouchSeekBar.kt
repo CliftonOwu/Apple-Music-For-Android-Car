@@ -44,12 +44,16 @@ internal fun TouchSeekBar(
         thumb = { Spacer(Modifier.width(0.dp).height(24.dp)) },
         track = { slider ->
             // Keep Slider's normal touch target, but lower the visible track so the time labels
-            // below sit closer to it without shrinking the interactive area.
-            val trackModifier = Modifier.fillMaxWidth().offset(y = 10.dp).height(trackHeight)
+            // below sit closer to it without shrinking the interactive area. The offset is
+            // derived from the height so a thicker bar keeps the centre the thin one had
+            // instead of creeping down onto those labels.
+            val trackOffset = 11.5.dp - trackHeight / 2f
+            val shape = RoundedCornerShape(trackHeight / 2f)
+            val trackModifier = Modifier.fillMaxWidth().offset(y = trackOffset).height(trackHeight)
             if (loading) PlayerLoadingTrack(trackModifier)
-            else Box(trackModifier.background(Color(0x44FFFFFF), RoundedCornerShape(2.dp))) {
+            else Box(trackModifier.background(Color(0x44FFFFFF), shape)) {
                 Box(Modifier.fillMaxWidth(slider.value.coerceIn(0f, 1f)).fillMaxHeight()
-                    .background(Color.White, RoundedCornerShape(2.dp)))
+                    .background(Color.White, shape))
             }
         },
         modifier = modifier,

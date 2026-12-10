@@ -35,9 +35,9 @@ fun AppleSymbol(modifier: Modifier = Modifier, color: Color = com.applemusicktv.
 fun ProfileAvatar(url: String?, modifier: Modifier = Modifier, onLoadError: () -> Unit = {}) {
     var failed by remember(url) { mutableStateOf(false) }
     // Same frosted material as the header capsule, one step more opaque so the glyph stays crisp.
-    Box(modifier.size(44.dp).clip(CircleShape).background(com.applemusicktv.ui.theme.AppPalette.glassFillTop)
+    Box(modifier.size(48.dp).clip(CircleShape).background(com.applemusicktv.ui.theme.AppPalette.glassFillTop)
         .border(0.5.dp, com.applemusicktv.ui.theme.AppPalette.glassRimTop, CircleShape), Alignment.Center) {
-        AppleSymbol(Modifier.size(width = 23.dp, height = 30.dp))
+        AppleSymbol(Modifier.size(width = 25.dp, height = 33.dp))
         if (url != null && !failed) AsyncImage(model = url, contentDescription = null,
             contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
             onError = { failed = true; onLoadError() })

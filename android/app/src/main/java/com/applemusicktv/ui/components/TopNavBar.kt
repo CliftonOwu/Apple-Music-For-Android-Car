@@ -65,10 +65,10 @@ private fun EqBars(beatAnalyzer: com.applemusicktv.media.BeatAnalyzer?) {
     val w1 by inf.animateFloat(0.30f, 0.70f, infiniteRepeatable(tween(430, easing = LinearEasing), RepeatMode.Reverse), label = "w1")
     val w2 by inf.animateFloat(0.65f, 0.28f, infiniteRepeatable(tween(310, easing = LinearEasing), RepeatMode.Reverse), label = "w2")
     val w3 by inf.animateFloat(0.38f, 0.72f, infiniteRepeatable(tween(520, easing = LinearEasing), RepeatMode.Reverse), label = "w3")
-    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(12.dp).testTag("dynamicPlayingIndicator")) {
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(14.dp).testTag("dynamicPlayingIndicator")) {
         listOf(w1, w2, w3).forEach { wob ->
             val frac = (wob * 0.28f + punch * 0.9f).coerceIn(0.18f, 1f)
-            Box(Modifier.width(2.dp).fillMaxHeight(frac).clip(RoundedCornerShape(1.dp)).background(Color(0xFFFA233B)))
+            Box(Modifier.width(2.5.dp).fillMaxHeight(frac).clip(RoundedCornerShape(1.25.dp)).background(Color(0xFFFA233B)))
         }
     }
 }
@@ -217,15 +217,15 @@ fun TopNavBar(
                             .selectable(active, role = Role.Tab, interactionSource = remember { MutableInteractionSource() },
                                 indication = null, onClick = { onPress(tab) })
                             .semantics { contentDescription = tab.label }
-                            .heightIn(min = 40.dp).padding(horizontal = 16.dp),
+                            .heightIn(min = 46.dp).padding(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (tab == TopNavTab.Search) Icon(Glyph.SEARCH, size = 19.dp, color = ink)
+                            if (tab == TopNavTab.Search) Icon(Glyph.SEARCH, size = 22.dp, color = ink)
                             else Text(tab.label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                             // The indicator keeps its slot whether or not it is drawing. Mounting
                             // it only while playing widened this tab by 16dp, which re-flowed
                             // every label and the capsule on each play/pause.
                             if (tab == TopNavTab.NowPlaying) {
-                                Box(Modifier.size(width = 10.dp, height = 12.dp)) {
+                                Box(Modifier.size(width = 11.dp, height = 14.dp)) {
                                     if (isPlaying) EqBars(beatAnalyzer)
                                 }
                             }

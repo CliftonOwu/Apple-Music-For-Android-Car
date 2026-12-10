@@ -147,6 +147,12 @@ private val PlayerMetaGlyphSize = 22.dp
 // Title and artist under the cover. These are pre-scale values (UnderCoverVisualScale applies).
 private val TitleFontSize = 23.sp
 private val ArtistFontSize = 16.sp
+// Seek bar and its time labels. The track is 2.5× the old 4dp/6dp pair: on a head unit the
+// bar is read at a glance from the passenger seat, and a hairline disappears against artwork.
+private val ProgressTrackHeight = 10.dp
+private val ProgressTrackFocusedHeight = 15.dp
+// Pre-scale value; UnderCoverVisualScale applies to both the bar and these labels.
+private val ProgressTimeFontSize = 15.sp
 
 @Composable
 private fun referenceTextHeight(text: String, style: TextStyle): Dp {
@@ -999,7 +1005,7 @@ internal fun PlayerProgressBar(
                 durationMs = song.durationMs,
                 onSeek = player::seekTo,
                 modifier = Modifier.fillMaxWidth().focusProperties { canFocus = false },
-                trackHeight = 3.dp * visualScale,
+                trackHeight = 7.5.dp * visualScale,
                 loading = loading,
             )
         }
@@ -1025,9 +1031,9 @@ internal fun PlayerProgressBar(
                 },
         ) {
             Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp)) {
-                val trackHeight = if (seekBarFocused) 6.dp else 4.dp
-                Box(Modifier.fillMaxWidth().height(trackHeight), contentAlignment = Alignment.Center) {
-                    val trackModifier = Modifier.fillMaxWidth().height(trackHeight * visualScale).clip(RoundedCornerShape(3.dp))
+                val trackHeight = if (seekBarFocused) ProgressTrackFocusedHeight else ProgressTrackHeight
+                Box(Modifier.fillMaxWidth().height(trackHeight * visualScale), contentAlignment = Alignment.Center) {
+                    val trackModifier = Modifier.fillMaxWidth().height(trackHeight * visualScale).clip(RoundedCornerShape(trackHeight / 2f))
                     if (loading) com.applemusicktv.ui.components.PlayerLoadingTrack(trackModifier)
                     else Box(modifier = trackModifier.background(Color(0x44FFFFFF))) {
                         Box(modifier = Modifier.fillMaxWidth(progress).fillMaxHeight().background(Color.White))
@@ -1039,14 +1045,14 @@ internal fun PlayerProgressBar(
             }
         }
     }
-    val timeHeight = referenceTextHeight("−" + formatMs(song.durationMs), TextStyle(fontFamily = LocalTextStyle.current.fontFamily, fontSize = 11.sp))
+    val timeHeight = referenceTextHeight("−" + formatMs(song.durationMs), TextStyle(fontFamily = LocalTextStyle.current.fontFamily, fontSize = ProgressTimeFontSize))
     Row(Modifier.fillMaxWidth().heightIn(min = timeHeight), Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically) {
         Text(
             if (seekBarFocused) formatMs(scrubMs) else formatMs(smoothProgressMs),
-            style = TextStyle(fontFamily = LocalTextStyle.current.fontFamily, fontSize = 11.sp * visualScale, color = if (seekBarFocused) Color.White else PlayerSecondaryColor)
+            style = TextStyle(fontFamily = LocalTextStyle.current.fontFamily, fontSize = ProgressTimeFontSize * visualScale, color = if (seekBarFocused) Color.White else PlayerSecondaryColor)
         )
-        Text("−" + formatMs((song.durationMs - smoothProgressMs).coerceAtLeast(0)), style = TextStyle(fontFamily = LocalTextStyle.current.fontFamily, fontSize = 11.sp * visualScale, color = PlayerSecondaryColor))
+        Text("−" + formatMs((song.durationMs - smoothProgressMs).coerceAtLeast(0)), style = TextStyle(fontFamily = LocalTextStyle.current.fontFamily, fontSize = ProgressTimeFontSize * visualScale, color = PlayerSecondaryColor))
     }
 }
 

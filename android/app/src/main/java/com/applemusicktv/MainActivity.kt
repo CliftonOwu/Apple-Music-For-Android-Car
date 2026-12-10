@@ -66,17 +66,19 @@ class MainActivity : ComponentActivity() {
             // bars are visible the content is inset here instead, and the root keeps the
             // palette colour so the bar strip never shows the red splash drawable —
             // API 35 ignores both the decor-fits flag and the bar colours anyway.
-            Box(
-                Modifier.fillMaxSize().background(com.applemusicktv.ui.theme.AppPalette.background)
-            ) {
+            com.applemusicktv.ui.theme.ProvideAppFontScale {
                 Box(
-                    Modifier.fillMaxSize().then(
-                        if (hideBars) Modifier else Modifier.windowInsetsPadding(WindowInsets.systemBars)
-                    )
+                    Modifier.fillMaxSize().background(com.applemusicktv.ui.theme.AppPalette.background)
                 ) {
-                    com.applemusicktv.ui.components.LargeScreenGate(onAccessChanged = ::updateWindowAccess) {
-                        com.applemusicktv.ui.components.StartupHost { ready ->
-                            com.applemusicktv.ui.theme.ProvideTvFontWeights { AppShell(onStartupReady = ready) }
+                    Box(
+                        Modifier.fillMaxSize().then(
+                            if (hideBars) Modifier else Modifier.windowInsetsPadding(WindowInsets.systemBars)
+                        )
+                    ) {
+                        com.applemusicktv.ui.components.LargeScreenGate(onAccessChanged = ::updateWindowAccess) {
+                            com.applemusicktv.ui.components.StartupHost { ready ->
+                                com.applemusicktv.ui.theme.ProvideTvFontWeights { AppShell(onStartupReady = ready) }
+                            }
                         }
                     }
                 }
