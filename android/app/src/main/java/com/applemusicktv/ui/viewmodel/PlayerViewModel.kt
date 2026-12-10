@@ -48,6 +48,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import com.applemusicktv.media.BeatAnalyzer
 import com.applemusicktv.media.BeatAwareRenderersFactory
+import com.applemusicktv.media.PlaybackSessionBridge
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import dagger.hilt.android.lifecycle.HiltViewModel
