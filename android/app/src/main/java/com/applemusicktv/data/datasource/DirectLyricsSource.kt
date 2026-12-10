@@ -118,27 +118,59 @@ class DirectLyricsSource @Inject constructor(
         // never reach the catalog's syllable-lyrics — so word-by-word silently vanished.
         for (suffix in listOf("syllable-lyrics", "lyrics")) {
             for (base in bases) {
-                try {
-                    // NOTE: the @Named("direct") client's interceptor already attaches
-                    // Authorization/Media-User-Token/Origin/User-Agent. Adding them here
-                    // too produced a DUPLICATE Authorization header → Apple edge 400s.
-                    val req = Request.Builder().url("$base/$suffix").build()
-                    val resp = httpClient.newCall(req).awaitTextResponse()
-                    val body = resp.body
-                    Log.i("DirectLyrics", "TTML $suffix http=${resp.code} base=${base.substringAfterLast('/')} body=${body.take(160)}")
-                    val ttml = JSONObject(body).optJSONArray("data")
-                        ?.optJSONObject(0)?.optJSONObject("attributes")?.optString("ttml") ?: continue
-                    if (ttml.isBlank()) continue
-                    val lines = parseTtml(ttml)
-                    if (lines.isNotEmpty()) {
-                        Log.d("DirectLyrics", "Apple $suffix: ${lines.size} lines for $songId")
-                        return lines
-                    }
-                } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+                // The language hint is tried first, then the plain URL: an endpoint that
+                // rejects `l=` must still be able to serve the song, or a hint meant to pick
+                // 简体 could silently cost the word-synced version.
+                val urls = listOfNotNull("$base/$suffix${lyricQuery()}", "$base/$suffix").distinct()
+                for (url in urls) {
+                    try {
+                        // NOTE: the @Named("direct") client's interceptor already attaches
+                        // Authorization/Media-User-Token/Origin/User-Agent. Adding them here
+                        // too produced a DUPLICATE Authorization header → Apple edge 400s.
+                        // `l=` and Accept-Language are NOT part of that set, so they are safe
+                        // to add: without them Apple picks the lyrics' language from the
+                        // account region alone, which is how a song whose official lyrics are
+                        // 简体 came back as 繁体.
+                        val request = Request.Builder().url(url)
+                        lyricAcceptLanguage()?.let { request.header("Accept-Language", it) }
+                        val req = request.build()
+                        val resp = httpClient.newCall(req).awaitTextResponse()
+                        val body = resp.body
+                        Log.i("DirectLyrics", "TTML $suffix http=${resp.code} url=${req.url} body=${body.take(160)}")
+                        if (resp.code !in 200..299) continue
+                        val ttml = JSONObject(body).optJSONArray("data")
+                            ?.optJSONObject(0)?.optJSONObject("attributes")?.optString("ttml") ?: continue
+                        if (ttml.isBlank()) continue
+                        val lines = parseTtml(ttml, preferredScript())
+                        if (lines.isNotEmpty()) {
+                            Log.d("DirectLyrics", "Apple $suffix: ${lines.size} lines for $songId")
+                            return lines
+                        }
+                    } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+                }
             }
         }
         return emptyList()
     }
+
+    /**
+     * Language hint for the lyrics endpoints.
+     *
+     * Apple localizes official Chinese lyrics into a 简体 and a 繁体 edition and serves the one
+     * that matches the request, falling back to the account region when the request says
+     * nothing. The app asks for 简体 when its own language is Chinese so the lyrics match what
+     * Apple Music shows in 简中 on music.apple.com; an English UI keeps the old behaviour
+     * (whatever the song/region yields) instead of forcing a translation.
+     */
+    private fun lyricLanguage(): String? = if (com.applemusicktv.i18n.AppLanguage.code == "zh") "zh-Hans" else null
+
+    private fun lyricQuery(): String = lyricLanguage()?.let { "?l=$it" } ?: ""
+
+    private fun lyricAcceptLanguage(): String? = if (lyricLanguage() == null) null
+        else "zh-Hans-CN,zh-Hans;q=0.9,zh;q=0.8,en;q=0.5"
+
+    /** The script this build prefers when the payload carries more than one Chinese edition. */
+    private fun preferredScript(): String? = if (lyricLanguage() == null) null else "hans"
 
     internal suspend fun tryLrclib(title: String, artist: String, durationSec: Long): List<LyricLine> {
         val enc = { s: String -> java.net.URLEncoder.encode(s, "UTF-8") }
@@ -182,11 +214,15 @@ class DirectLyricsSource @Inject constructor(
 
     private data class Node(val tag: String, val attrs: String, val children: MutableList<Any> = mutableListOf())
 
-    private fun parseTtml(ttml: String): List<LyricLine> {
+    /** One `<p>` plus what its ancestors say about it: language and whether it is a translation. */
+    private data class Paragraph(val node: Node, val lang: String?, val translation: Boolean, val startMs: Long)
+
+    private fun parseTtml(ttml: String, preferredScript: String? = null): List<LyricLine> {
         val tree = buildTree(tokenize(ttml))
-        val pNodes = findAll(tree, "p")
+        val paragraphs = chooseParagraphs(collectParagraphs(tree), preferredScript)
         val lines = mutableListOf<LyricLine>()
-        for (p in pNodes) {
+        for (paragraph in paragraphs) {
+            val p = paragraph.node
             val begin = attr(p.attrs, "begin") ?: continue
             val startMs = parseTime(begin)
             val endMs = attr(p.attrs, "end")?.let { parseTime(it) } ?: (startMs + 5000)
@@ -221,6 +257,65 @@ class DirectLyricsSource @Inject constructor(
         return lines
     }
 
+    /**
+     * Walk the tree once, carrying down `xml:lang` and the translation role.
+     *
+     * Apple publishes the 简体 and 繁体 editions of the same official lyrics as two `<div>`
+     * blocks (each with its own `xml:lang`) that share timestamps, and translations as
+     * `ttm:role="x-translation"` paragraphs. Reading every `<p>` blindly therefore mixed both
+     * editions together — with the 繁体 lines winning wherever they came last in the document.
+     */
+    private fun collectParagraphs(
+        node: Node,
+        lang: String? = null,
+        translation: Boolean = false,
+        out: MutableList<Paragraph> = mutableListOf(),
+    ): List<Paragraph> {
+        for (child in node.children) {
+            if (child !is Node) continue
+            val childLang = attr(child.attrs, "xml:lang") ?: lang
+            val childTranslation = translation || isTranslationAttrs(child.attrs)
+            if (child.tag == "p") {
+                val begin = attr(child.attrs, "begin") ?: continue
+                out.add(Paragraph(child, childLang, childTranslation, parseTime(begin)))
+            } else {
+                collectParagraphs(child, childLang, childTranslation, out)
+            }
+        }
+        return out
+    }
+
+    /** Keep one edition of the lyrics (and the original over its translation) at each timestamp. */
+    private fun chooseParagraphs(all: List<Paragraph>, preferredScript: String?): List<Paragraph> {
+        if (all.isEmpty()) return all
+        val scripts = all.mapNotNull { scriptOf(it.lang) }.distinct()
+        var kept = all
+        if (preferredScript != null && scripts.size > 1) {
+            val matching = all.filter { scriptOf(it.lang) == preferredScript }
+            if (matching.isNotEmpty()) kept = matching
+        }
+        // Worth a line in the log either way: it is the difference between "Apple sent only
+        // one edition" (a language/storefront question) and "it sent both and we picked one".
+        if (scripts.isNotEmpty()) Log.i("DirectLyrics", "TTML scripts=$scripts preferred=$preferredScript kept=${kept.size}/${all.size}")
+        return kept.groupBy { it.startMs }.values.flatMap { sameTime ->
+            val originals = sameTime.filter { !it.translation }
+            if (originals.isNotEmpty()) originals else sameTime
+        }.sortedBy { it.startMs }
+    }
+
+    /** "hans" / "hant" for a Chinese language tag, null for anything else. */
+    private fun scriptOf(lang: String?): String? {
+        val l = lang?.lowercase()?.replace('_', '-') ?: return null
+        return when {
+            l.startsWith("zh-hant") || l == "zh-tw" || l == "zh-hk" || l == "zh-mo" -> "hant"
+            l.startsWith("zh-hans") || l == "zh-cn" || l == "zh-sg" || l == "zh" -> "hans"
+            else -> null
+        }
+    }
+
+    private fun isTranslationAttrs(attrs: String) =
+        attrs.contains("""ttm:role="x-translation"""") || attrs.contains("""role="x-translation"""")
+
     private fun tokenize(xml: String): List<Any> {
         val tokens = mutableListOf<Any>()
         val re = Regex("""<(/?)([a-zA-Z0-9:_\-]+)([^<>]*?)(/?)\s*>|([^<]+)""")
@@ -253,11 +348,6 @@ class DirectLyricsSource @Inject constructor(
             }
         }
         return root
-    }
-
-    private fun findAll(node: Node, tag: String, out: MutableList<Node> = mutableListOf()): List<Node> {
-        for (c in node.children) { if (c is Node) { if (c.tag == tag) out.add(c); findAll(c, tag, out) } }
-        return out
     }
 
     private fun attr(attrs: String, name: String) =

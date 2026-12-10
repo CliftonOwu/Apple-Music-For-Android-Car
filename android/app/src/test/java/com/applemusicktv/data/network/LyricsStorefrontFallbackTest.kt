@@ -38,4 +38,50 @@ class LyricsStorefrontFallbackTest {
         assertTrue(urls[0].contains("/catalog/cn/songs/123/"))
         assertTrue(urls[1].contains("/catalog/jp/songs/456/"))
     }
+
+    /** Apple ships the 简体 and 繁体 editions of the same lyrics as two <div xml:lang> blocks. */
+    private val bothEditions = """
+        <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata">
+          <body>
+            <div xml:lang="zh-Hant"><p begin="0s" end="1s">我們的歌</p><p begin="2s" end="3s">時間</p></div>
+            <div xml:lang="zh-Hans"><p begin="0s" end="1s">我们的歌</p><p begin="2s" end="3s">时间</p></div>
+          </body>
+        </tt>
+    """.trimIndent()
+
+    private fun source(ttml: String, urls: MutableList<String> = mutableListOf()): DirectLyricsSource {
+        val client=OkHttpClient.Builder().addInterceptor { chain ->
+            urls += chain.request().url.toString()
+            val body=JSONObject().put("data",JSONArray().put(JSONObject().put("attributes",JSONObject()
+                .put("ttml",ttml)))).toString()
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("fixture").body(body.toResponseBody()).build()
+        }.build()
+        val apple=AppleDirectClient()
+        apple.javaClass.getDeclaredField("cachedBearer").apply { isAccessible=true }.set(apple,"fixture-no-network")
+        val prefs=MutPreferences(RuntimeEnvironment.getApplication());prefs.setMUT("fixture")
+        return DirectLyricsSource(apple,prefs,client)
+    }
+
+    @Test fun chineseUiShowsTheSimplifiedEditionAndAsksForIt()=runBlocking {
+        val urls=mutableListOf<String>()
+        com.applemusicktv.i18n.AppLanguage.select(com.applemusicktv.i18n.LanguageChoice.Chinese)
+        try {
+            val lines=source(bothEditions,urls).getLyrics("700","cn")
+            assertEquals(listOf("我们的歌","时间"), lines.map { it.text })
+            assertTrue("the request should ask Apple for 简体: $urls", urls.first().contains("l=zh-Hans"))
+        } finally {
+            com.applemusicktv.i18n.AppLanguage.select(com.applemusicktv.i18n.LanguageChoice.System)
+        }
+    }
+
+    @Test fun singleEditionIsKeptAsIs()=runBlocking {
+        com.applemusicktv.i18n.AppLanguage.select(com.applemusicktv.i18n.LanguageChoice.Chinese)
+        try {
+            val onlyHant=bothEditions.substringBefore("""<div xml:lang="zh-Hans">""")+"""</body></tt>"""
+            val lines=source(onlyHant).getLyrics("701","cn")
+            assertEquals(listOf("我們的歌","時間"), lines.map { it.text })
+        } finally {
+            com.applemusicktv.i18n.AppLanguage.select(com.applemusicktv.i18n.LanguageChoice.System)
+        }
+    }
 }
