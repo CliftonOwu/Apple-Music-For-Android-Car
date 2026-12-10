@@ -495,11 +495,14 @@ class PlayerViewModel @Inject constructor(
                     .setEnableDecoderFallback(true)
                     .setMediaCodecSelector(aacPreferOmxSelector)
             )
+            // Hold audio focus. Without it a second app that starts playing is simply mixed
+            // on top of this one; with it ExoPlayer pauses on AUDIOFOCUS_LOSS and resumes on
+            // AUDIOFOCUS_GAIN after a short interruption, which is what a head unit expects.
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                    .build(), false, // don't yield to Fire TV Alexa audio focus steals
+                    .build(), true,
             )
             .setHandleAudioBecomingNoisy(false)
             .build().also { it.repeatMode = Player.REPEAT_MODE_OFF }
@@ -593,6 +596,8 @@ class PlayerViewModel @Inject constructor(
                     .setEnableDecoderFallback(true)
                     .setMediaCodecSelector(aacPreferOmxSelector)
             )
+            // Deliberately no focus request: focus is per app, and a second listener on the
+            // same client would take the loss callback away from the session player.
             .setAudioAttributes(AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), false)
             .setHandleAudioBecomingNoisy(false)
@@ -624,8 +629,9 @@ class PlayerViewModel @Inject constructor(
                     .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
                     .setEnableDecoderFallback(true)
             )
+            // Radio replaces the music player, so it is the one holding focus at that point.
             .setAudioAttributes(AudioAttributes.Builder()
-                .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), false)
+                .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setHandleAudioBecomingNoisy(false)
             .build().also { it.repeatMode = Player.REPEAT_MODE_OFF }
     }
@@ -660,7 +666,7 @@ class PlayerViewModel @Inject constructor(
         val oldP = player
         try { oldP.removeListener(playerListener); oldP.stop(); oldP.release() } catch (_: Exception) {}
         player = factory().also { it.addListener(playerListener) }
-        mediaSession?.release(); mediaSession = buildMediaSession(player)
+        rebuildSession(player)
     }
 
     /** Leaving radio → restore the FFmpeg-preferring player the rest of playback expects. */
@@ -841,16 +847,14 @@ class PlayerViewModel @Inject constructor(
                         // defer it so it doesn't gap the audio right at the swap.
                         viewModelScope.launch {
                             delay(500)
-                            mediaSession?.release()
-                            mediaSession = buildMediaSession(player)
+                            rebuildSession(player)
                         }
                     } else {
                         // cfExo bad or null — need a fresh player, then advance
                         webServer.addLog("CFXO", "snap: cfExo unusable (state=${cfExo?.playbackState}) — rebuilding player and advancing")
                         try { cfExo?.stop(); cfExo?.release() } catch (_: Exception) {}
                         player = buildExoPlayer().also { it.addListener(this) }
-                        mediaSession?.release()
-                        mediaSession = buildMediaSession(player)
+                        rebuildSession(player)
                         advanceQueue()
                     }
                 } catch (e: Exception) {
@@ -1042,6 +1046,8 @@ class PlayerViewModel @Inject constructor(
         player.volume = 1f; player.playWhenReady = wasPlaying
     }
 
+    @OptIn(UnstableApi::class)
+    @Suppress("DEPRECATION")
     private fun buildMediaSession(exo: ExoPlayer): androidx.media3.session.MediaSession =
         androidx.media3.session.MediaSession.Builder(context, exo)
             .setCallback(object : androidx.media3.session.MediaSession.Callback {
@@ -1049,12 +1055,95 @@ class PlayerViewModel @Inject constructor(
                     session: androidx.media3.session.MediaSession,
                     controller: androidx.media3.session.MediaSession.ControllerInfo,
                 ): androidx.media3.session.MediaSession.ConnectionResult {
+                    // This used to accept only our own package, which also rejected every
+                    // controller the system connects by itself: hardware media keys from the
+                    // head unit, Bluetooth AVRCP, and the notification. Background playback
+                    // cannot be controlled at all if those are turned away.
                     val pkg = controller.packageName
-                    val allowed = pkg == context.packageName
-                    return if (allowed) super.onConnect(session, controller)
-                    else androidx.media3.session.MediaSession.ConnectionResult.reject()
+                    val allowed = pkg == context.packageName ||
+                        controller.isTrusted ||
+                        pkg == "android" ||
+                        pkg.startsWith("com.android.") ||
+                        pkg.startsWith("com.google.android.")
+                    if (!allowed) {
+                        return androidx.media3.session.MediaSession.ConnectionResult.reject()
+                    }
+                    // The player holds one item at a time and the queue lives in this
+                    // ViewModel, so next/previous have to be advertised by hand - otherwise
+                    // the system considers them unavailable and drops the button press.
+                    return androidx.media3.session.MediaSession.ConnectionResult
+                        .AcceptedResultBuilder(session)
+                        .setAvailablePlayerCommands(sessionPlayerCommands())
+                        .build()
+                }
+
+                /**
+                 * Skipping is [next] / [prev], not a player playlist move, so the session routes
+                 * those commands back into the app. Play/pause needs no interception: those act
+                 * on the player directly.
+                 */
+                override fun onPlayerCommandRequest(
+                    session: androidx.media3.session.MediaSession,
+                    controller: androidx.media3.session.MediaSession.ControllerInfo,
+                    command: Int,
+                ): Int {
+                    when (command) {
+                        Player.COMMAND_SEEK_TO_NEXT,
+                        Player.COMMAND_SEEK_TO_PREVIOUS,
+                        Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> {
+                            next()
+                            return androidx.media3.session.SessionResult.RESULT_SUCCESS
+                        }
+                        Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> {
+                            prev()
+                            return androidx.media3.session.SessionResult.RESULT_SUCCESS
+                        }
+                    }
+                    return super.onPlayerCommandRequest(session, controller, command)
                 }
             }).build()
+
+    /**
+     * The player's commands plus the four skip commands, so a controller is allowed to ask for
+     * them even though the playlist has a single entry.
+     */
+    @Suppress("DEPRECATION")
+    private fun sessionPlayerCommands(): Player.Commands =
+        androidx.media3.session.MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS
+            .buildUpon()
+            .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+            .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+            .add(Player.COMMAND_SEEK_TO_NEXT)
+            .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+            .build()
+
+    /**
+     * Publishes [session] for the background service.
+     *
+     * Playback lives in this ViewModel, so the session is owned here, but the system can only
+     * reach it through a `MediaSessionService` (see [PlaybackSessionBridge]). Publishing on
+     * every rebuild and dropping before every release keeps that one pointer honest.
+     */
+    private fun publishSession(session: androidx.media3.session.MediaSession) {
+        mediaSession = session
+        PlaybackSessionBridge.publish(session)
+    }
+
+    /** Hands the service nothing to serve, so it stops instead of holding a dead session. */
+    private fun dropSession() {
+        PlaybackSessionBridge.clear(mediaSession)
+        mediaSession?.release()
+        mediaSession = null
+    }
+
+    /**
+     * Replaces the session after the player object changed. A MediaSession cannot be pointed at
+     * another player, so the old one is dropped first and the service sees a short gap.
+     */
+    private fun rebuildSession(exo: ExoPlayer) {
+        dropSession()
+        publishSession(buildMediaSession(exo))
+    }
 
     init {
         // Apply the requested defaults once to existing installations as well as new ones.
@@ -1116,7 +1205,7 @@ class PlayerViewModel @Inject constructor(
             volumeLeveling = prefs.getBoolean("volume_leveling", false),
         ) }
         player.addListener(playerListener)
-        mediaSession = buildMediaSession(player)
+        publishSession(buildMediaSession(player))
         // Confirm the bundled FFmpeg audio decoder loaded — when true, ExoPlayer
         // prefers it over MediaCodec (EXTENSION_RENDERER_MODE_PREFER) and HE-AAC
         // decodes like the proxy, killing the standalone chop.
@@ -1697,14 +1786,14 @@ class PlayerViewModel @Inject constructor(
         if (prepared!=null && standalone) {
             val old=player
             old.removeListener(playerListener)
-            mediaSession?.release();mediaSession=null
+            dropSession()
             old.release()
             player=prepared.exo
             prepared.processor?.let {mainProc=it;beatAnalyzer.activate(it)}
             player.addListener(playerListener)
             val shouldPlay=sourcePreparation.finish(myGen) ?: false
             attachedSourceGeneration=myGen;awaitingSongStart=null;usingStandalone=true
-            mediaSession=buildMediaSession(player)
+            publishSession(buildMediaSession(player))
             player.playWhenReady=shouldPlay
             _state.update {it.copy(isLoading=false,isPlaying=player.isPlaying,standaloneActive=true)}
             webServer.addLog("SOURCE","prepared handoff song=${song.id} gen=$myGen")
@@ -2849,7 +2938,7 @@ class PlayerViewModel @Inject constructor(
                                 player = cfExo; crossfadeExo = null; crossfadeInProgress = false
                                 promoteCrossfadeBeat()
                                 webServer.addLog("CFXO", "fade complete → cfExo isPlaying=${cfExo.isPlaying}")
-                                mediaSession?.release(); mediaSession = buildMediaSession(cfExo)
+                                rebuildSession(cfExo)
                                 _state.update { it.copy(isPlaying = cfExo.isPlaying) }
                                 val sNow = _state.value
                                 val prefetchNext = sNow.userQueue.firstOrNull() ?: sNow.queue.getOrNull(sNow.queueIndex + 1)
@@ -2943,8 +3032,7 @@ class PlayerViewModel @Inject constructor(
         stationJob?.cancel()
         relatedQueueJob?.cancel()
         fadeJob?.cancel()
-        mediaSession?.release()
-        mediaSession = null
+        dropSession()
         crossfadeExo?.let { cfExoErrListener?.let { l -> it.removeListener(l) }; it.stop(); it.release() }
         crossfadeExo = null; cfExoErrListener = null
         player.stop()

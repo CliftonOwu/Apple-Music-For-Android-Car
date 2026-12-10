@@ -70,11 +70,32 @@
 
 
 
-        <!-- Removed AppleMusicPlaybackService: it was a redundant MediaSessionService with a dummy
-             idle ExoPlayer. Real playback + its MediaSession live in PlayerViewModel; media buttons
-             route through that session and MainActivity.dispatchKeyEvent. The system could start this
-             service foreground (media controls / Bluetooth) while its dummy player was idle, so Media3
-             never called startForeground() within 5s → RemoteServiceException killed the whole app
-             (crash seen especially around video playback, where the audio player is paused). -->
+        <!-- The system's only route to playback once the app is in the background: hardware
+             media keys, Bluetooth AVRCP and the head unit's own media bar are all resolved to
+             the app's media session, and reaching that session needs a service it can start.
+             Playback itself still lives in PlayerViewModel; this service only hands the live
+             session out through PlaybackSessionBridge, and returns null (which stops it) when
+             no player is loaded. An earlier service with a dummy idle player was removed
+             because it was started for media controls, never entered the foreground and was
+             killed with RemoteServiceException. -->
+        <service
+            android:name=".media.PlaybackService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
+
+        <!-- Delivers a media button to the service above even when nothing of ours is running. -->
+        <receiver
+            android:name="androidx.media3.session.MediaButtonReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>
