@@ -1095,7 +1095,11 @@ class PlayerViewModel @Inject constructor(
                  * sends them as KEYCODE_MEDIA_* instead of a transport command, and it is the only
                  * place that sees a press the player itself has no command for.
                  */
-                override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
+                override fun onMediaButtonEvent(
+                    session: androidx.media3.session.MediaSession,
+                    controller: androidx.media3.session.MediaSession.ControllerInfo,
+                    mediaButtonIntent: Intent,
+                ): Boolean {
                     val event = mediaKeyEvent(mediaButtonIntent) ?: return false
                     if (event.action != KeyEvent.ACTION_DOWN) {
                         // Consume the matching up event as well; nothing else should see it.
