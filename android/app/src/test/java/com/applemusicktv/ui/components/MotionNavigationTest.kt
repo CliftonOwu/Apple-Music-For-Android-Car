@@ -116,8 +116,11 @@ class MotionNavigationTest {
             assertEquals(18f * density, capsule.top, 1f)
             assertEquals(14.4f * density, avatar.left - capsule.right, 1f)
             assertEquals(capsule.center.y, avatar.center.y, 1f)
-            assertEquals(70f * density, headerHeight, 1f)
-            assertEquals(70f * density, contentTop, 1f)
+            // 18dp top padding + 56dp capsule (46dp tab min height + 5dp vertical padding on
+            // each side) + 2dp bottom: the header is taller now that its labels and icons grew,
+            // and the page below still starts exactly where it ends.
+            assertEquals(76f * density, headerHeight, 1f)
+            assertEquals(76f * density, contentTop, 1f)
         }
     }
 

@@ -50,7 +50,7 @@ class V4PlayerVisualTest {
         }
         return result
     }
-    @Test fun tvLoadingHasNoBackgroundOutsideTheFourDpTrack() {
+    @Test fun tvLoadingHasNoBackgroundOutsideTheTrack() {
         // Force the actual television branch, independently of Android version.
         shadowOf(compose.activity.packageManager).setSystemFeature("android.hardware.type.television",true)
         val player=Proxy.newProxyInstance(Player::class.java.classLoader,arrayOf(Player::class.java)) {_,_,_->null} as Player
@@ -63,13 +63,14 @@ class V4PlayerVisualTest {
             }
         }
         val during=image("tv-loading-no-backplate")
-        // The TV wrapper has 6dp top padding, 4dp track, 2dp bottom padding.
-        for(y in (0..4).toList()+listOf(11)) for(x in 4..295)
+        // The TV wrapper has 6dp top padding, a 10dp track, then 2dp bottom padding: the
+        // backplate must stop at the bar and leave the rows around it untouched.
+        for(y in (0..5).toList()+listOf(17)) for(x in 4..295)
             assertEquals("Loading background at $x,$y",android.graphics.Color.BLACK,during.getPixel(x,y))
-        assertTrue(android.graphics.Color.red(during.getPixel(150,8))>0)
+        assertTrue(android.graphics.Color.red(during.getPixel(150,11))>0)
         compose.runOnIdle {loading=false}
         val ready=image("tv-ready-track")
-        for(y in 0..4) for(x in 4..295) assertEquals(ready.getPixel(x,y),during.getPixel(x,y))
+        for(y in 0..5) for(x in 4..295) assertEquals(ready.getPixel(x,y),during.getPixel(x,y))
     }
     @Test fun songFocusBackingFadesWithChromeWhileTitleAndFocusRemain() {
         var alpha by mutableFloatStateOf(1f);val focus=FocusRequester()
