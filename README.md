@@ -5,23 +5,40 @@
 [上游项目 / Upstream]( https://github.com/lavande16/Apple-Music-For-Android-TV)
 
 
-# 修改添加功能：
+# 功能亮点：
 
-	根据系统变化深浅模式；
-	引导页「用 Apple 账号登录」：在本机打开 Apple Music 网页版，登录完自动回到应用，不用复制书签指令、也不用粘贴令牌。原来的手机扫码登录保留，两种方式并存。
-	添加仿IOS27 Liquid Glass效果（仅顶部菜单按钮）；
-	添加隐藏状态栏与导航栏开关按钮；
-	解除api限制；
-	正在播放页面单点显示功能按钮，长按专辑图片显示专辑墙；
-	优化触摸流畅度；
-	完整版 Apple_Music_Car_3.0-V110.apk（约 300 MB）：自带浏览器内核，系统里没有 Android System WebView 也能完成 Apple 账号登录。
-	SE 版 Apple_Music_Car_SE_3.0-V110.apk（约 7 MB）：不带浏览器内核，登录使用设备自带的 Android System WebView。
-	两个包签名不同，不能互相覆盖，切换版本需要先卸载一次。
+＞Release 1:Apple Music Car，298M（此版本自带浏览器内核）
 
-<img width="1920" height="1080" alt="20261209_125138" src="https://github.com/user-attachments/assets/f2bc3cc2-fe88-414a-91a5-8b5e80d5d023" />
-<img width="1920" height="1080" alt="20261207_182605" src="https://github.com/user-attachments/assets/d2b37c32-c0cb-4db3-8420-156b5faa9d9f" />
-<img width="1920" height="1080" alt="20261207_182619" src="https://github.com/user-attachments/assets/9823ad16-943a-4c9d-940b-223b5112e82c" />
-<img width="1920" height="1080" alt="20261207_182510" src="https://github.com/user-attachments/assets/f5104d86-f089-4322-b9bb-ada38ae23894" />
-<img width="1920" height="1080" alt="20261209_125045" src="https://github.com/user-attachments/assets/f6987189-e182-41b5-ae64-0ea0fa2f5933" />
-<img width="1920" height="1080" alt="20261209_125054" src="https://github.com/user-attachments/assets/95bdf792-1cf1-4bd4-a4e5-bb30c1637680" />
+＞Release 2:Apple Music Car SE，6.63M（此版本不带浏览器内核）
+
+带浏览器内核的适用于精简版和旧版系统，系统自带webview的一般只用SE版就可以，两只差异仅在登录时选择Apple账号登录调用浏览器是否有webview的区别。
+
+
+●修改针对车机操作进行了优化
+
+<img width="1336" height="774" alt="未标题-1" src="https://github.com/user-attachments/assets/07d3cf66-2740-428e-a32a-e0c078c4a8c8" />
+<img width="1336" height="774" alt="未标题" src="https://github.com/user-attachments/assets/10e5aaa2-527e-4fc1-9e04-e6662027901e" />
+
+●调整页面按钮大小，整体放大25％，字体大小也随之调整；专辑图标点击更顺手
+
+<img width="1336" height="774" alt="45454" src="https://github.com/user-attachments/assets/c13c7411-f87b-474f-bcb2-d68f9002ed7a" />
+
+●添加使用Apple账号登录功能
+
+<img width="1336" height="774" alt="login" src="https://github.com/user-attachments/assets/e111eb83-de00-42db-82e9-ce057756a4f8" />
+
+●繁中歌词简中化；优化播放按钮・_・
+
+<img width="1336" height="774" alt="5656" src="https://github.com/user-attachments/assets/c9f85816-2f91-46c7-b575-62d75374dc94" />
+
+●Pad适配
+
+<img width="2798" height="1837" alt="Screenshot_20261210_155532ed" src="https://github.com/user-attachments/assets/65feed88-df19-4847-bbdf-c066fd8c651b" />
+
+●TV适配，按键遥控器适配（不放图了）
+
+●极大提升流畅度，压缩安装包大小
+
+<img width="1336" height="774" alt="sfsd1" src="https://github.com/user-attachments/assets/741cd33b-a65d-41ce-8f1d-23bed1e8b514" />
+
 
